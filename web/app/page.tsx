@@ -467,7 +467,7 @@ export default function HomePage() {
         {view === "overview" && (
           <section className="view view-overview" aria-labelledby="overview-title">
             <div className="hero-card">
-              <Image src="/tyde-urban-intelligence.png" alt="Vista urbana após chuva com agentes comunitários analisando áreas de risco" fill priority sizes="(max-width: 900px) 100vw, calc(100vw - 300px)" />
+              <Image src="/tyde-urban-intelligence.png" alt="Vista urbana após chuva com agentes comunitários analisando áreas de risco" fill priority unoptimized sizes="(max-width: 900px) 100vw, calc(100vw - 300px)" />
               <div className="hero-overlay" />
               <div className="hero-content">
                 <span className="eyebrow"><span className="live-dot" />Monitoramento preventivo</span>

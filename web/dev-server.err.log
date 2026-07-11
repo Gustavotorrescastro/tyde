@@ -1,0 +1,22 @@
+(node:37684) ExperimentalWarning: glob is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[2m23:39:29[22m [31m[1m[vite][22m[39m [31mInternal server error: Cannot read properties of undefined (reading 'fetch')[39m
+      at Object.fetchAsset (C:/Tyde/web/worker/index.ts:35:42)
+      at handleImageOptimization (C:/Tyde/web/node_modules/vinext/src/server/image-optimization.ts:237:33)
+      at Object.fetch (C:/Tyde/web/worker/index.ts:34:14)
+      at null.<anonymous> (workers/runner-worker/index.js:359:20)
+      at maybeCaptureError (workers/runner-worker/index.js:51:10)
+[2m23:40:04[22m [31m[1m[vite][22m[39m [31mInternal server error: Cannot read properties of undefined (reading 'fetch')[39m
+      at Object.fetchAsset (C:/Tyde/web/worker/index.ts:35:42)
+      at handleImageOptimization (C:/Tyde/web/node_modules/vinext/src/server/image-optimization.ts:237:33)
+      at Object.fetch (C:/Tyde/web/worker/index.ts:34:14)
+      at null.<anonymous> (workers/runner-worker/index.js:359:20)
+      at maybeCaptureError (workers/runner-worker/index.js:51:10)
+[2m23:40:36[22m [31m[1m[vite][22m[39m [31mInternal server error: Cannot read properties of undefined (reading 'fetch')[39m
+      at Object.fetchAsset (C:/Tyde/web/worker/index.ts:35:42)
+      at handleImageOptimization (C:/Tyde/web/node_modules/vinext/src/server/image-optimization.ts:237:33)
+      at Object.fetch (C:/Tyde/web/worker/index.ts:34:14)
+      at null.<anonymous> (workers/runner-worker/index.js:359:20)
+      at maybeCaptureError (workers/runner-worker/index.js:51:10)
+Detected multiple renderers concurrently rendering the same context provider. This is currently unsupported.
+Detected multiple renderers concurrently rendering the same context provider. This is currently unsupported.
