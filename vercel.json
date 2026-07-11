@@ -1,3 +1,6 @@
 {
-  "installCommand": "npm --prefix web ci"
+  "framework": "nextjs",
+  "installCommand": "npm --prefix web ci",
+  "buildCommand": "npm --prefix web run vercel-build",
+  "outputDirectory": "web/.next"
 }
