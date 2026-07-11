@@ -10,24 +10,24 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(origin),
-    title: "Tyde — O risco antes do impacto",
-    description: "Inteligência climática, sanitária e comunitária para prevenir riscos urbanos e orientar ações no território.",
+    title: "Tyde Comando — Inteligência epidemiológica de Pernambuco",
+    description: "Painel territorial para autoridades e equipes de saúde e resgate coordenarem prioridades epidemiológicas em Pernambuco.",
     applicationName: "Tyde",
     icons: {
       icon: "/favicon.svg",
       shortcut: "/favicon.svg",
     },
     openGraph: {
-      title: "Tyde — O risco antes do impacto",
-      description: "Sinais do clima e da comunidade transformados em ação.",
+      title: "Tyde Comando — Pernambuco em vigilância",
+      description: "Território, sinais epidemiológicos e orientação operacional em uma única visão.",
       type: "website",
       locale: "pt_BR",
-      images: [{ url: `${origin}/og.png`, width: 1536, height: 1024, alt: "Tyde — inteligência urbana preventiva" }],
+      images: [{ url: `${origin}/og.png`, width: 1536, height: 1024, alt: "Tyde Comando — inteligência epidemiológica de Pernambuco" }],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Tyde — O risco antes do impacto",
-      description: "Sinais do clima e da comunidade transformados em ação.",
+      title: "Tyde Comando — Pernambuco em vigilância",
+      description: "Território, sinais epidemiológicos e orientação operacional em uma única visão.",
       images: [`${origin}/og.png`],
     },
   };

@@ -2,625 +2,814 @@
 
 import {
   Activity,
-  AlertTriangle,
-  ArrowLeft,
+  Ambulance,
   ArrowUpRight,
-  Bell,
+  BellRing,
   Building2,
-  Camera,
   Check,
-  CheckCircle2,
-  ChevronDown,
   ChevronRight,
   ClipboardCheck,
   Clock3,
-  CloudRain,
-  CloudSun,
-  Droplets,
-  Filter,
-  Gauge,
+  Copy,
+  Database,
+  Flame,
   HeartPulse,
-  Home,
+  Hospital,
   Info,
   Layers3,
-  Leaf,
-  LocateFixed,
-  Map,
   MapPin,
-  MessageSquareWarning,
-  Navigation,
-  Plus,
-  RefreshCcw,
-  Route,
+  Radar,
+  Radio,
   Search,
-  Send,
+  ShieldAlert,
   ShieldCheck,
   Siren,
-  Sparkles,
   Stethoscope,
-  ThermometerSun,
-  Trash2,
-  Upload,
-  UserRound,
-  Users,
-  Waves,
-  X,
 } from "lucide-react";
-import Image from "next/image";
-import { ChangeEvent, useEffect, useMemo, useState } from "react";
-import { calculateRisk, regions as domainRegions } from "./data";
+import { CSSProperties, useEffect, useMemo, useState } from "react";
+import PernambucoGeometry from "./pernambuco-municipios.json";
 
-type ViewId = "overview" | "map" | "alerts" | "operations";
-type ScenarioId = "stable" | "rain" | "postFlood";
-type LayerId = "integrated" | "flood" | "health" | "vulnerability";
-type Severity = "Baixo" | "Atenção" | "Alto" | "Crítico";
-type ReportStatus = "Novo" | "Validado" | "Em atendimento" | "Resolvido";
+type Priority = "critical" | "moderate" | "light";
+type DiseaseId = "all" | "dengue" | "chikungunya" | "leptospirose" | "srag";
+type MapMode = "priority" | "diseases" | "support";
+
+type DiseaseSignal = {
+  id: Exclude<DiseaseId, "all">;
+  name: string;
+  cases: number;
+  trend: number;
+};
+
+type SupportUnit = {
+  name: string;
+  type: string;
+  status: "Operacional" | "Atenção";
+};
 
 type Region = {
   id: string;
+  ibgeCode: string;
   name: string;
-  people: number;
-  base: number;
-  rain: number;
-  sanitation: number;
-  health: number;
-  reports: number;
-  trend: number;
-  factors: string[];
-  distance: string;
-  unit: string;
-  mapClass: string;
+  geres: string;
+  macroregion: string;
+  priority: Priority;
+  score: number;
+  population: string;
+  updated: string;
+  longitude: number;
+  latitude: number;
+  summary: string;
+  diseases: DiseaseSignal[];
+  guidance: string[];
+  support: SupportUnit[];
 };
 
-type CommunityReport = {
-  id: string;
-  category: string;
-  region: string;
-  place: string;
-  severity: "Moderada" | "Alta" | "Crítica";
-  status: ReportStatus;
-  time: string;
-  reporter: string;
-  description: string;
-  photo?: string;
-  isNew?: boolean;
+type GeoFeature = {
+  type: "Feature";
+  geometry: {
+    type: "Polygon" | "MultiPolygon";
+    coordinates: number[][][] | number[][][][];
+  };
+  properties: { codarea: string };
 };
 
-const scenarios: Record<ScenarioId, { label: string; short: string; rain: string; next: string; delta: number; icon: typeof CloudSun }> = {
-  stable: { label: "Tempo estável", short: "Estável", rain: "8 mm", next: "2 mm", delta: -13, icon: CloudSun },
-  rain: { label: "Chuva intensa", short: "Chuva", rain: "76 mm", next: "38 mm", delta: 13, icon: CloudRain },
-  postFlood: { label: "Pós-enchente", short: "Pós-enchente", rain: "112 mm", next: "6 mm", delta: 20, icon: Waves },
+type GeoData = {
+  type: "FeatureCollection";
+  features: GeoFeature[];
 };
+
+const priorityMeta: Record<Priority, { label: string; short: string; copy: string }> = {
+  critical: { label: "Crítica", short: "C", copy: "Resposta imediata" },
+  moderate: { label: "Moderada", short: "M", copy: "Ação coordenada" },
+  light: { label: "Leve", short: "L", copy: "Monitoramento ativo" },
+};
+
+const diseaseOptions: { id: DiseaseId; label: string }[] = [
+  { id: "all", label: "Todas" },
+  { id: "dengue", label: "Dengue" },
+  { id: "chikungunya", label: "Chikungunya" },
+  { id: "leptospirose", label: "Leptospirose" },
+  { id: "srag", label: "SRAG" },
+];
 
 const regions: Region[] = [
-  { id: "canal", name: "Vila do Canal", people: 18400, base: 65, rain: 88, sanitation: 72, health: 69, reports: 7, trend: 18, factors: ["Chuva acumulada acima do limiar", "7 reportes nas últimas 3h", "Drenagem urbana insuficiente"], distance: "850 m", unit: "UBS Vila Esperança", mapClass: "region-canal" },
-  { id: "esperanca", name: "Jardim Esperança", people: 22600, base: 51, rain: 63, sanitation: 68, health: 54, reports: 4, trend: 11, factors: ["Aumento de focos de água parada", "Vulnerabilidade sanitária elevada", "Chuva prevista nas próximas 2h"], distance: "1,4 km", unit: "UBS Jardim Esperança", mapClass: "region-esperanca" },
-  { id: "alto", name: "Alto das Flores", people: 12100, base: 28, rain: 34, sanitation: 29, health: 31, reports: 1, trend: -4, factors: ["Boa capacidade de drenagem", "Baixa densidade de reportes", "Cota de elevação favorável"], distance: "2,1 km", unit: "Clínica da Família Alto", mapClass: "region-alto" },
-  { id: "nova", name: "Nova Aurora", people: 15300, base: 43, rain: 55, sanitation: 47, health: 52, reports: 3, trend: 7, factors: ["Chuva moderada persistente", "3 reportes comunitários", "Casos de dengue em observação"], distance: "2,8 km", unit: "UBS Nova Aurora", mapClass: "region-nova" },
-  { id: "parque", name: "Parque das Águas", people: 9800, base: 57, rain: 75, sanitation: 38, health: 43, reports: 5, trend: 14, factors: ["Proximidade do curso d’água", "Elevação do nível do canal", "5 ocorrências recentes"], distance: "3,2 km", unit: "Posto Parque das Águas", mapClass: "region-parque" },
-  { id: "centro", name: "Centro Cívico", people: 30700, base: 35, rain: 48, sanitation: 24, health: 37, reports: 2, trend: 3, factors: ["Alta impermeabilização do solo", "Fluxo intenso de pessoas", "Drenagem em funcionamento"], distance: "4,1 km", unit: "Hospital Municipal", mapClass: "region-centro" },
+  {
+    id: "recife",
+    ibgeCode: "2611606",
+    name: "Recife",
+    geres: "I GERES",
+    macroregion: "Região Metropolitana",
+    priority: "critical",
+    score: 92,
+    population: "1,49 mi",
+    updated: "há 4 min",
+    longitude: -34.8811,
+    latitude: -8.0476,
+    summary: "Pressão simultânea de arboviroses e ocorrências pós-chuva em áreas de alta densidade.",
+    diseases: [
+      { id: "dengue", name: "Dengue", cases: 438, trend: 18 },
+      { id: "srag", name: "SRAG", cases: 124, trend: -4 },
+      { id: "leptospirose", name: "Leptospirose", cases: 61, trend: 9 },
+    ],
+    guidance: [
+      "Mobilizar vigilância de campo para os setores com maior concentração de sinais.",
+      "Reforçar triagem de síndrome febril e notificação prioritária na rede sentinela.",
+      "Validar a rota de referência hospitalar antes do despacho das equipes móveis.",
+    ],
+    support: [
+      { name: "Hospital da Restauração", type: "Trauma e emergência 24h", status: "Operacional" },
+      { name: "Hospital Correia Picanço", type: "Referência infectológica", status: "Atenção" },
+    ],
+  },
+  {
+    id: "petrolina",
+    ibgeCode: "2611101",
+    name: "Petrolina",
+    geres: "VIII GERES",
+    macroregion: "Sertão do São Francisco",
+    priority: "critical",
+    score: 88,
+    population: "386 mil",
+    updated: "há 7 min",
+    longitude: -40.5008,
+    latitude: -9.3891,
+    summary: "Expansão de sinais de dengue e chikungunya com pressão crescente sobre a rede regional.",
+    diseases: [
+      { id: "dengue", name: "Dengue", cases: 294, trend: 21 },
+      { id: "chikungunya", name: "Chikungunya", cases: 73, trend: 14 },
+      { id: "srag", name: "SRAG", cases: 47, trend: 3 },
+    ],
+    guidance: [
+      "Priorizar bloqueio vetorial nos setores com transmissão sustentada.",
+      "Alinhar o transporte sanitário com a regulação interestadual do Vale do São Francisco.",
+      "Reservar capacidade de observação clínica para pacientes com sinais de alarme.",
+    ],
+    support: [
+      { name: "Hospital Universitário", type: "Alta complexidade regional", status: "Atenção" },
+      { name: "Hospital Dom Malan", type: "Materno-infantil", status: "Operacional" },
+    ],
+  },
+  {
+    id: "caruaru",
+    ibgeCode: "2604106",
+    name: "Caruaru",
+    geres: "IV GERES",
+    macroregion: "Agreste Central",
+    priority: "critical",
+    score: 84,
+    population: "402 mil",
+    updated: "há 5 min",
+    longitude: -35.9699,
+    latitude: -8.2846,
+    summary: "Aumento de dengue associado a maior procura por atendimento respiratório na rede regional.",
+    diseases: [
+      { id: "dengue", name: "Dengue", cases: 212, trend: 16 },
+      { id: "srag", name: "SRAG", cases: 96, trend: 11 },
+      { id: "chikungunya", name: "Chikungunya", cases: 34, trend: 5 },
+    ],
+    guidance: [
+      "Abrir sala de situação regional e confirmar disponibilidade das equipes municipais.",
+      "Separar os fluxos respiratório e de síndrome febril nas unidades de maior demanda.",
+      "Antecipar reposição de testes, hidratação e insumos de proteção individual.",
+    ],
+    support: [
+      { name: "Hospital Mestre Vitalino", type: "Emergência e referência regional", status: "Operacional" },
+      { name: "Hospital Regional do Agreste", type: "Urgência e trauma", status: "Atenção" },
+    ],
+  },
+  {
+    id: "palmares",
+    ibgeCode: "2610004",
+    name: "Palmares",
+    geres: "III GERES",
+    macroregion: "Mata Sul",
+    priority: "moderate",
+    score: 72,
+    population: "64 mil",
+    updated: "há 8 min",
+    longitude: -35.5914,
+    latitude: -8.6842,
+    summary: "Ocorrências hídricas elevam a atenção para leptospirose e ampliam focos de arboviroses.",
+    diseases: [
+      { id: "dengue", name: "Dengue", cases: 104, trend: 8 },
+      { id: "leptospirose", name: "Leptospirose", cases: 39, trend: 22 },
+      { id: "chikungunya", name: "Chikungunya", cases: 21, trend: 2 },
+    ],
+    guidance: [
+      "Mapear áreas com contato recente com água de inundação e acionar busca ativa.",
+      "Orientar unidades para identificação precoce de sinais compatíveis com leptospirose.",
+      "Posicionar kits de proteção e hidratação junto às equipes de resposta municipal.",
+    ],
+    support: [
+      { name: "Hospital Regional dos Palmares", type: "Referência da Mata Sul", status: "Operacional" },
+      { name: "UPA Palmares", type: "Pronto atendimento", status: "Operacional" },
+    ],
+  },
+  {
+    id: "goiana",
+    ibgeCode: "2606200",
+    name: "Goiana",
+    geres: "XII GERES",
+    macroregion: "Mata Norte",
+    priority: "moderate",
+    score: 67,
+    population: "85 mil",
+    updated: "há 11 min",
+    longitude: -35.0025,
+    latitude: -7.5606,
+    summary: "Transmissão localizada de dengue e chikungunya demanda resposta vetorial coordenada.",
+    diseases: [
+      { id: "dengue", name: "Dengue", cases: 127, trend: 12 },
+      { id: "chikungunya", name: "Chikungunya", cases: 42, trend: 17 },
+      { id: "srag", name: "SRAG", cases: 19, trend: -2 },
+    ],
+    guidance: [
+      "Concentrar visitas e bloqueio vetorial no raio dos sinais mais recentes.",
+      "Compartilhar a lista de áreas prioritárias com agentes comunitários e endemias.",
+      "Manter a unidade regional informada sobre evolução de casos com sinais de alarme.",
+    ],
+    support: [
+      { name: "Hospital Belarmino Correia", type: "Referência regional", status: "Operacional" },
+      { name: "UPA Goiana", type: "Pronto atendimento", status: "Operacional" },
+    ],
+  },
+  {
+    id: "serra-talhada",
+    ibgeCode: "2613909",
+    name: "Serra Talhada",
+    geres: "XI GERES",
+    macroregion: "Sertão do Pajeú",
+    priority: "moderate",
+    score: 61,
+    population: "98 mil",
+    updated: "há 9 min",
+    longitude: -38.2968,
+    latitude: -7.9819,
+    summary: "Sinais de arbovirose permanecem concentrados e sob acompanhamento regional.",
+    diseases: [
+      { id: "dengue", name: "Dengue", cases: 86, trend: 7 },
+      { id: "chikungunya", name: "Chikungunya", cases: 18, trend: 4 },
+      { id: "srag", name: "SRAG", cases: 24, trend: -5 },
+    ],
+    guidance: [
+      "Manter a investigação territorial nos municípios conectados pelo mesmo corredor assistencial.",
+      "Revisar semanalmente os estoques de hidratação e testes rápidos da regional.",
+      "Acionar apoio estadual caso a ocupação de observação ultrapasse o limiar operacional.",
+    ],
+    support: [
+      { name: "Hospital Geral do Sertão", type: "Emergência regional", status: "Operacional" },
+      { name: "Hospam", type: "Referência assistencial", status: "Operacional" },
+    ],
+  },
+  {
+    id: "arcoverde",
+    ibgeCode: "2601201",
+    name: "Arcoverde",
+    geres: "VI GERES",
+    macroregion: "Sertão do Moxotó",
+    priority: "moderate",
+    score: 58,
+    population: "82 mil",
+    updated: "há 13 min",
+    longitude: -37.0531,
+    latitude: -8.4187,
+    summary: "Dengue em patamar de atenção, com sinais hídricos isolados em investigação.",
+    diseases: [
+      { id: "dengue", name: "Dengue", cases: 61, trend: 6 },
+      { id: "srag", name: "SRAG", cases: 29, trend: 1 },
+      { id: "leptospirose", name: "Leptospirose", cases: 9, trend: 3 },
+    ],
+    guidance: [
+      "Validar os focos prioritários antes de ampliar o perímetro de intervenção.",
+      "Manter comunicação diária entre vigilância epidemiológica e atenção primária.",
+      "Preservar equipes de reserva para deslocamentos no eixo da BR-232.",
+    ],
+    support: [
+      { name: "Hospital Regional Ruy de Barros", type: "Referência regional", status: "Operacional" },
+      { name: "UPA Arcoverde", type: "Pronto atendimento", status: "Operacional" },
+    ],
+  },
+  {
+    id: "garanhuns",
+    ibgeCode: "2606002",
+    name: "Garanhuns",
+    geres: "V GERES",
+    macroregion: "Agreste Meridional",
+    priority: "light",
+    score: 34,
+    population: "151 mil",
+    updated: "há 16 min",
+    longitude: -36.4966,
+    latitude: -8.8907,
+    summary: "Indicadores estáveis, com vigilância respiratória mantida por precaução sazonal.",
+    diseases: [
+      { id: "srag", name: "SRAG", cases: 38, trend: -7 },
+      { id: "dengue", name: "Dengue", cases: 22, trend: -3 },
+      { id: "chikungunya", name: "Chikungunya", cases: 7, trend: 0 },
+    ],
+    guidance: [
+      "Manter monitoramento de rotina e revisar o painel na próxima janela de atualização.",
+      "Preservar triagem respiratória e comunicação com unidades sentinela.",
+      "Sem necessidade de expansão de equipes neste momento.",
+    ],
+    support: [
+      { name: "Hospital Regional Dom Moura", type: "Referência regional", status: "Operacional" },
+      { name: "UPA Garanhuns", type: "Pronto atendimento", status: "Operacional" },
+    ],
+  },
+  {
+    id: "salgueiro",
+    ibgeCode: "2612208",
+    name: "Salgueiro",
+    geres: "VII GERES",
+    macroregion: "Sertão Central",
+    priority: "light",
+    score: 28,
+    population: "62 mil",
+    updated: "há 18 min",
+    longitude: -39.1191,
+    latitude: -8.0737,
+    summary: "Baixa pressão assistencial e redução dos principais sinais epidemiológicos.",
+    diseases: [
+      { id: "srag", name: "SRAG", cases: 31, trend: -9 },
+      { id: "dengue", name: "Dengue", cases: 18, trend: -5 },
+      { id: "leptospirose", name: "Leptospirose", cases: 4, trend: 0 },
+    ],
+    guidance: [
+      "Manter a rotina de notificação e a prontidão mínima da regional.",
+      "Verificar semanalmente corredores de deslocamento e disponibilidade de transporte.",
+      "Reavaliar somente diante de mudança sustentada dos indicadores.",
+    ],
+    support: [
+      { name: "Hospital Regional Inácio de Sá", type: "Referência regional", status: "Operacional" },
+      { name: "UPA Salgueiro", type: "Pronto atendimento", status: "Operacional" },
+    ],
+  },
+  {
+    id: "fernando-noronha",
+    ibgeCode: "2605459",
+    name: "Fernando de Noronha",
+    geres: "I GERES",
+    macroregion: "Distrito Estadual",
+    priority: "light",
+    score: 22,
+    population: "3,2 mil",
+    updated: "há 21 min",
+    longitude: -32.4233,
+    latitude: -3.8547,
+    summary: "Cenário estável, com vigilância reforçada pela particularidade logística insular.",
+    diseases: [
+      { id: "dengue", name: "Dengue", cases: 6, trend: -2 },
+      { id: "srag", name: "SRAG", cases: 3, trend: 0 },
+      { id: "chikungunya", name: "Chikungunya", cases: 1, trend: 0 },
+    ],
+    guidance: [
+      "Manter vigilância de entrada e estoque mínimo para resposta sem apoio imediato do continente.",
+      "Confirmar janela logística para eventual remoção aeromédica.",
+      "Sem necessidade de reforço externo no cenário atual.",
+    ],
+    support: [
+      { name: "Hospital São Lucas", type: "Atendimento insular", status: "Operacional" },
+      { name: "SAMU Noronha", type: "Resposta pré-hospitalar", status: "Operacional" },
+    ],
+  },
 ];
 
-const domainRegionIds: Record<string, string> = {
-  canal: "jardim-das-aguas",
-  esperanca: "morro-do-sol",
-  alto: "parque-das-mangueiras",
-  nova: "nova-aurora",
-  parque: "porto-verde",
-  centro: "vila-esperanca",
-};
-
-const initialReports: CommunityReport[] = [
-  { id: "TYD-2047", category: "Água parada", region: "Vila do Canal", place: "Rua das Palmeiras, 112", severity: "Alta", status: "Novo", time: "há 12 min", reporter: "Morador verificado", description: "Água acumulada em terreno ao lado de residências." },
-  { id: "TYD-2046", category: "Esgoto a céu aberto", region: "Jardim Esperança", place: "Travessa Norte", severity: "Crítica", status: "Validado", time: "há 28 min", reporter: "ACS Marina", description: "Extravasamento próximo à escola municipal." },
-  { id: "TYD-2045", category: "Alagamento", region: "Parque das Águas", place: "Av. do Canal", severity: "Crítica", status: "Em atendimento", time: "há 41 min", reporter: "Defesa Civil", description: "Via parcialmente bloqueada; equipe em deslocamento." },
-  { id: "TYD-2044", category: "Entulho", region: "Nova Aurora", place: "Rua do Ipê, 86", severity: "Moderada", status: "Validado", time: "há 1h", reporter: "Relato comunitário", description: "Entulho obstruindo parte da boca de lobo." },
+const emergencyContacts = [
+  { id: "samu", label: "SAMU", number: "192", detail: "Urgência médica", href: "tel:192", icon: Ambulance },
+  { id: "bombeiros", label: "Bombeiros", number: "193", detail: "Resgate e salvamento", href: "tel:193", icon: Flame },
+  { id: "defesa", label: "Defesa Civil", number: "199", detail: "Desastres e risco", href: "tel:199", icon: ShieldAlert },
+  { id: "cievs", label: "CIEVS PE", number: "24h", detail: "Evento de saúde pública", href: "tel:+5581994884267", icon: HeartPulse },
 ];
 
-const navItems: { id: ViewId; label: string; icon: typeof Home }[] = [
-  { id: "overview", label: "Visão geral", icon: Home },
-  { id: "map", label: "Mapa", icon: Map },
-  { id: "alerts", label: "Alertas", icon: Bell },
-  { id: "operations", label: "Operações", icon: ShieldCheck },
+const mapModes: { id: MapMode; label: string; icon: typeof Radar }[] = [
+  { id: "priority", label: "Prioridade", icon: Radar },
+  { id: "diseases", label: "Doenças", icon: Activity },
+  { id: "support", label: "Suporte", icon: Hospital },
 ];
 
-const layers: { id: LayerId; label: string }[] = [
-  { id: "integrated", label: "Risco integrado" },
-  { id: "flood", label: "Alagamento" },
-  { id: "health", label: "Saúde" },
-  { id: "vulnerability", label: "Vulnerabilidade" },
-];
+const geographicData = PernambucoGeometry as GeoData;
+const mainlandBounds = { minLon: -41.42, maxLon: -34.78, minLat: -9.53, maxLat: -7.1 };
+const islandBounds = { minLon: -32.49, maxLon: -32.36, minLat: -3.92, maxLat: -3.82 };
 
-const categories = [
-  { id: "Água parada", icon: Droplets, copy: "Possível foco de mosquito" },
-  { id: "Alagamento", icon: Waves, copy: "Via ou residência afetada" },
-  { id: "Esgoto a céu aberto", icon: AlertTriangle, copy: "Contato com água contaminada" },
-  { id: "Entulho", icon: Trash2, copy: "Resíduos e drenagem obstruída" },
-  { id: "Outro risco", icon: MessageSquareWarning, copy: "Outro problema ambiental" },
-];
+function projectPoint(longitude: number, latitude: number, isIsland = false) {
+  if (isIsland) {
+    const x = 866 + ((longitude - islandBounds.minLon) / (islandBounds.maxLon - islandBounds.minLon)) * 82;
+    const y = 46 + ((islandBounds.maxLat - latitude) / (islandBounds.maxLat - islandBounds.minLat)) * 48;
+    return { x, y };
+  }
 
-function clamp(value: number) {
-  return Math.max(0, Math.min(100, Math.round(value)));
+  const x = 31 + ((longitude - mainlandBounds.minLon) / (mainlandBounds.maxLon - mainlandBounds.minLon)) * 946;
+  const y = 57 + ((mainlandBounds.maxLat - latitude) / (mainlandBounds.maxLat - mainlandBounds.minLat)) * 326;
+  return { x, y };
 }
 
-function severityFor(score: number): Severity {
-  if (score >= 82) return "Crítico";
-  if (score >= 62) return "Alto";
-  if (score >= 38) return "Atenção";
-  return "Baixo";
+function featurePath(feature: GeoFeature) {
+  const isIsland = feature.properties.codarea === "2605459";
+  const polygons = feature.geometry.type === "Polygon"
+    ? [feature.geometry.coordinates as number[][][]]
+    : feature.geometry.coordinates as number[][][][];
+
+  return polygons
+    .flatMap((polygon) => polygon.map((ring) => ring.map(([longitude, latitude], index) => {
+      const point = projectPoint(longitude, latitude, isIsland);
+      return `${index === 0 ? "M" : "L"}${point.x.toFixed(2)},${point.y.toFixed(2)}`;
+    }).join(" ") + " Z"))
+    .join(" ");
 }
 
-function severityKey(score: number) {
-  if (score >= 82) return "critical";
-  if (score >= 62) return "high";
-  if (score >= 38) return "attention";
-  return "low";
+function markerPosition(region: Region) {
+  if (region.id === "fernando-noronha") return { x: 88.6, y: 14.6 };
+  const point = projectPoint(region.longitude, region.latitude);
+  return { x: (point.x / 1024) * 100, y: (point.y / 430) * 100 };
 }
 
-function scoreFor(region: Region, scenario: ScenarioId, extraReports = 0, layer: LayerId = "integrated") {
-  const domainRegion = domainRegions.find((item) => item.id === domainRegionIds[region.id]);
-  if (!domainRegion) return clamp(region.base + scenarios[scenario].delta + Math.min(extraReports * 2, 8));
-
-  const scenarioReports = domainRegion.scenarioMetrics[scenario].reports + extraReports;
-  const result = calculateRisk(domainRegion, scenario, scenarioReports);
-  if (layer === "integrated") return result.score;
-
-  const values = Object.fromEntries(result.factors.map((factor) => [factor.key, factor.value]));
-  if (layer === "flood") return clamp(values.clima ?? result.score);
-  if (layer === "health") return clamp(values.saude ?? result.score);
-  return clamp(((values.territorio ?? result.score) + (values.saneamento ?? result.score)) / 2);
+function formatNumber(value: number) {
+  return new Intl.NumberFormat("pt-BR").format(value);
 }
 
-function factorsFor(region: Region, scenario: ScenarioId, extraReports = 0) {
-  const domainRegion = domainRegions.find((item) => item.id === domainRegionIds[region.id]);
-  if (!domainRegion) return region.factors;
-  const result = calculateRisk(domainRegion, scenario, domainRegion.scenarioMetrics[scenario].reports + extraReports);
-  return [...result.factors]
-    .sort((a, b) => b.contribution - a.contribution)
-    .slice(0, 3)
-    .map((factor) => factor.explanation);
+function diseaseTotal(region: Region, disease: DiseaseId) {
+  if (disease === "all") return region.diseases.reduce((total, item) => total + item.cases, 0);
+  return region.diseases.find((item) => item.id === disease)?.cases ?? 0;
 }
 
-function TydeMark({ small = false }: { small?: boolean }) {
+function PriorityBadge({ priority, compact = false }: { priority: Priority; compact?: boolean }) {
   return (
-    <div className={`brand-mark ${small ? "brand-mark-small" : ""}`} aria-hidden="true">
-      <span className="brand-wave wave-one" />
-      <span className="brand-wave wave-two" />
-      <span className="brand-dot" />
-    </div>
-  );
-}
-
-function RiskPill({ score, compact = false }: { score: number; compact?: boolean }) {
-  const level = severityFor(score);
-  const key = severityKey(score);
-  return (
-    <span className={`risk-pill risk-${key} ${compact ? "risk-pill-compact" : ""}`}>
-      <span className="risk-pulse" />
-      {level}{!compact && ` · ${score}`}
+    <span className={`priority-badge priority-${priority} ${compact ? "is-compact" : ""}`}>
+      <i aria-hidden="true" />
+      {priorityMeta[priority].label}
     </span>
   );
 }
 
-function CityMap({
-  scenario,
-  layer,
-  selectedId,
+function PernambucoMap({
+  selected,
   onSelect,
-  reports,
-  compact = false,
+  disease,
+  mode,
 }: {
-  scenario: ScenarioId;
-  layer: LayerId;
-  selectedId: string;
+  selected: Region;
   onSelect: (region: Region) => void;
-  reports: CommunityReport[];
-  compact?: boolean;
+  disease: DiseaseId;
+  mode: MapMode;
 }) {
+  const paths = useMemo(() => geographicData.features.map((feature) => ({
+    code: feature.properties.codarea,
+    path: featurePath(feature),
+  })), []);
+
+  const visibleRegions = regions.filter((region) => disease === "all" || diseaseTotal(region, disease) > 0);
+
   return (
-    <div className={`city-map ${compact ? "city-map-compact" : ""}`} data-testid="risk-map">
-      <div className="topo-lines" aria-hidden="true" />
-      <div className="river river-main" aria-hidden="true" />
-      <div className="river river-branch" aria-hidden="true" />
-      <div className="road road-one" aria-hidden="true" />
-      <div className="road road-two" aria-hidden="true" />
-      <div className="road road-three" aria-hidden="true" />
-      {regions.map((region) => {
-        const extra = reports.filter((report) => report.region === region.name && report.isNew).length;
-        const score = scoreFor(region, scenario, extra, layer);
+    <div className={`map-stage map-mode-${mode}`} data-testid="pernambuco-map">
+      <div className="map-grid" aria-hidden="true" />
+      <div className="map-scan" aria-hidden="true" />
+      <svg className="territory-map" viewBox="0 0 1024 430" role="img" aria-labelledby="map-title map-description">
+        <title id="map-title">Mapa territorial de Pernambuco</title>
+        <desc id="map-description">Malha geográfica municipal com marcadores operacionais de prioridade e doenças.</desc>
+        <g className="municipality-layer" fillRule="evenodd">
+          {paths.map(({ code, path }) => (
+            <path
+              key={code}
+              d={path}
+              className={code === selected.ibgeCode ? `municipality is-selected priority-${selected.priority}` : "municipality"}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </g>
+      </svg>
+
+      <div className="island-label" aria-hidden="true">
+        <span>FN</span>
+        <small>Distrito insular</small>
+      </div>
+
+      <div className="map-connector" style={{
+        "--marker-x": `${markerPosition(selected).x}%`,
+        "--marker-y": `${markerPosition(selected).y}%`,
+      } as CSSProperties} aria-hidden="true" />
+
+      {visibleRegions.map((region) => {
+        const position = markerPosition(region);
+        const metric = mode === "priority"
+          ? region.score
+          : mode === "support"
+            ? region.support.length
+            : diseaseTotal(region, disease);
+        const metricLabel = mode === "priority" ? "índice" : mode === "support" ? "pontos de suporte" : "sinais";
+        const Icon = mode === "support" ? Hospital : mode === "diseases" ? Activity : MapPin;
+
         return (
           <button
             key={region.id}
             type="button"
-            className={`map-region ${region.mapClass} score-${severityKey(score)} ${selectedId === region.id ? "is-selected" : ""}`}
+            className={`territory-marker marker-${region.priority} ${selected.id === region.id ? "is-selected" : ""}`}
+            style={{ "--marker-x": `${position.x}%`, "--marker-y": `${position.y}%` } as CSSProperties}
             onClick={() => onSelect(region)}
-            aria-label={`${region.name}: risco ${severityFor(score)}, índice ${score}`}
-            data-region={region.id}
+            aria-label={`${region.name}, prioridade ${priorityMeta[region.priority].label}, ${metric} ${metricLabel}`}
           >
-            <span className="region-label">{region.name}</span>
-            <span className="region-score">{score}</span>
+            <span className="marker-halo" aria-hidden="true" />
+            <span className="marker-core">
+              {mode === "priority" ? <strong>{metric}</strong> : <Icon size={14} aria-hidden="true" />}
+            </span>
+            <span className="marker-caption">{region.name}</span>
+            <span className="marker-tooltip" role="tooltip">
+              <b>{region.name}</b>
+              <small>{metric} {metricLabel} · {priorityMeta[region.priority].label}</small>
+            </span>
           </button>
         );
       })}
-      <div className="map-marker marker-one" title="Reporte de alagamento"><Waves size={14} /></div>
-      <div className="map-marker marker-two" title="Reporte de água parada"><Droplets size={14} /></div>
-      <div className="map-marker marker-three" title="Unidade de saúde"><Stethoscope size={14} /></div>
-      {reports.some((report) => report.isNew) && <div className="map-marker marker-new"><span className="marker-ring" /><Plus size={14} /></div>}
-      <div className="map-user"><Navigation size={13} /><span>Você</span></div>
-      {!compact && (
-        <div className="map-legend" aria-label="Legenda do mapa">
-          <span><i className="legend-dot legend-low" />Baixo</span>
-          <span><i className="legend-dot legend-attention" />Atenção</span>
-          <span><i className="legend-dot legend-high" />Alto</span>
-          <span><i className="legend-dot legend-critical" />Crítico</span>
-        </div>
-      )}
-      <div className="map-attribution">Cidade demonstrativa · dados simulados</div>
+
+      <div className="map-scale" aria-hidden="true"><span />100 km</div>
+      <div className="map-coordinate" aria-hidden="true">8.8137° S · 36.9541° O</div>
     </div>
   );
 }
 
-export default function HomePage() {
-  const [view, setView] = useState<ViewId>("overview");
-  const [scenario, setScenario] = useState<ScenarioId>("rain");
-  const [layer, setLayer] = useState<LayerId>("integrated");
-  const [selectedRegionId, setSelectedRegionId] = useState("canal");
-  const [reports, setReports] = useState<CommunityReport[]>(initialReports);
-  const [reportOpen, setReportOpen] = useState(false);
-  const [reportStep, setReportStep] = useState(1);
-  const [reportCategory, setReportCategory] = useState("Água parada");
-  const [reportSeverity, setReportSeverity] = useState<CommunityReport["severity"]>("Alta");
-  const [reportDescription, setReportDescription] = useState("");
-  const [photoPreview, setPhotoPreview] = useState("");
-  const [locationConfirmed, setLocationConfirmed] = useState(false);
-  const [locationError, setLocationError] = useState(false);
+export default function TydeCommandCenter() {
+  const [selectedId, setSelectedId] = useState("recife");
+  const [diseaseFilter, setDiseaseFilter] = useState<DiseaseId>("all");
+  const [mapMode, setMapMode] = useState<MapMode>("priority");
+  const [query, setQuery] = useState("");
   const [toast, setToast] = useState("");
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("Todos");
+  const [dispatchedId, setDispatchedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    const hydration = window.setTimeout(() => {
-      try {
-        const saved = localStorage.getItem("tyde-community-reports");
-        if (saved) setReports([...JSON.parse(saved), ...initialReports]);
-      } catch {
-        localStorage.removeItem("tyde-community-reports");
-      }
-    }, 0);
-    return () => window.clearTimeout(hydration);
-  }, []);
+  const selected = regions.find((region) => region.id === selectedId) ?? regions[0];
+  const priorityCounts = useMemo(() => ({
+    critical: regions.filter((region) => region.priority === "critical").length,
+    moderate: regions.filter((region) => region.priority === "moderate").length,
+    light: regions.filter((region) => region.priority === "light").length,
+  }), []);
+
+  const queue = useMemo(() => {
+    const normalized = query.trim().toLocaleLowerCase("pt-BR");
+    return regions.filter((region) => {
+      const matchesQuery = !normalized || `${region.name} ${region.macroregion}`.toLocaleLowerCase("pt-BR").includes(normalized);
+      const matchesDisease = diseaseFilter === "all" || diseaseTotal(region, diseaseFilter) > 0;
+      return matchesQuery && matchesDisease;
+    });
+  }, [diseaseFilter, query]);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 4200);
+    const timer = window.setTimeout(() => setToast(""), 3200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [view]);
-
-  const selectedRegion = regions.find((item) => item.id === selectedRegionId) ?? regions[0];
-  const extraReports = reports.filter((item) => item.region === selectedRegion.name && item.isNew).length;
-  const selectedScore = scoreFor(selectedRegion, scenario, extraReports, layer);
-  const selectedFactors = factorsFor(selectedRegion, scenario, extraReports);
-  const cityScore = Math.round(regions.reduce((total, region) => total + scoreFor(region, scenario, reports.filter((item) => item.region === region.name && item.isNew).length, layer), 0) / regions.length);
-  const criticalRegions = regions.filter((region) => scoreFor(region, scenario, 0, layer) >= 82).length;
-  const activeReports = reports.filter((report) => report.status !== "Resolvido").length;
-
-  const filteredReports = useMemo(() => reports.filter((report) => {
-    const matchesSearch = `${report.id} ${report.category} ${report.region} ${report.place}`.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = statusFilter === "Todos" || report.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  }), [reports, search, statusFilter]);
-
   function selectRegion(region: Region) {
-    setSelectedRegionId(region.id);
-    if (view === "overview") setView("map");
+    setSelectedId(region.id);
   }
 
-  function openReport() {
-    setReportStep(1);
-    setReportOpen(true);
+  function selectDisease(disease: DiseaseId) {
+    setDiseaseFilter(disease);
+    setMapMode(disease === "all" ? "priority" : "diseases");
   }
 
-  function resetReport() {
-    setReportOpen(false);
-    setReportStep(1);
-    setReportCategory("Água parada");
-    setReportSeverity("Alta");
-    setReportDescription("");
-    setPhotoPreview("");
-    setLocationConfirmed(false);
-    setLocationError(false);
-  }
-
-  function handlePhoto(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setPhotoPreview(String(reader.result));
-    reader.readAsDataURL(file);
-  }
-
-  function confirmLocation() {
-    setLocationError(false);
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        () => {
-          setLocationConfirmed(true);
-          setLocationError(false);
-        },
-        () => {
-          setLocationConfirmed(false);
-          setLocationError(true);
-          setToast(`Localização não permitida. ${selectedRegion.name} seguirá como referência manual.`);
-        },
-        { timeout: 3500 },
-      );
-    } else {
-      setLocationError(true);
-      setToast(`Geolocalização indisponível. ${selectedRegion.name} seguirá como referência manual.`);
-    }
-  }
-
-  function submitReport() {
-    const reportNumber = 2048 + reports.filter((item) => item.isNew).length;
-    const newReport: CommunityReport = {
-      id: `TYD-${reportNumber}`,
-      category: reportCategory,
-      region: selectedRegion.name,
-      place: "Próximo à sua localização",
-      severity: reportSeverity,
-      status: "Novo",
-      time: "agora",
-      reporter: "Você · relato comunitário",
-      description: reportDescription || "Ponto de risco enviado pela comunidade para validação.",
-      photo: photoPreview,
-      isNew: true,
-    };
-    const next = [newReport, ...reports];
-    setReports(next);
+  async function copyBrief() {
+    const text = `${selected.name} · ${priorityMeta[selected.priority].label} · índice ${selected.score}. ${selected.summary}`;
     try {
-      localStorage.setItem("tyde-community-reports", JSON.stringify(next.filter((item) => item.isNew)));
+      await navigator.clipboard.writeText(text);
+      setToast("Resumo territorial copiado.");
     } catch {
-      // A experiência continua utilizável mesmo se o navegador limitar o armazenamento.
+      setToast("Não foi possível copiar neste navegador.");
     }
-    setToast(`${newReport.id} recebido. O risco local foi atualizado.`);
-    resetReport();
-    setView("map");
   }
 
-  function cycleStatus(reportId: string) {
-    const order: ReportStatus[] = ["Novo", "Validado", "Em atendimento", "Resolvido"];
-    const next = reports.map((report) => {
-      if (report.id !== reportId) return report;
-      const current = order.indexOf(report.status);
-      return { ...report, status: order[Math.min(current + 1, order.length - 1)] };
-    });
-    setReports(next);
-    try {
-      localStorage.setItem("tyde-community-reports", JSON.stringify(next.filter((item) => item.isNew)));
-    } catch {}
-    setToast("Status atualizado. A comunidade já pode acompanhar a resposta.");
-  }
-
-  function restoreDemo() {
-    localStorage.removeItem("tyde-community-reports");
-    setReports(initialReports);
-    setScenario("rain");
-    setSelectedRegionId("canal");
-    setToast("Demonstração restaurada.");
+  function dispatchGuidance() {
+    setDispatchedId(selected.id);
+    setToast(`Orientação de ${selected.name} enviada à coordenação.`);
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand-lockup">
-          <TydeMark />
-          <div><strong>tyde</strong><span>inteligência urbana</span></div>
+    <main className="command-app">
+      <header className="command-header">
+        <div className="brand-lockup" aria-label="Tyde Comando Epidemiológico">
+          <span className="brand-symbol" aria-hidden="true"><Activity size={20} /></span>
+          <span>
+            <strong>TYDE</strong>
+            <small>Comando epidemiológico</small>
+          </span>
         </div>
-        <nav className="side-nav" aria-label="Navegação principal">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button key={item.id} type="button" className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} data-testid={`nav-${item.id}`}>
-                <Icon size={19} /><span>{item.label}</span>
-                {item.id === "alerts" && <i className="nav-badge">3</i>}
-              </button>
-            );
-          })}
-        </nav>
-        <button type="button" className="report-side-cta" onClick={openReport}><Plus size={20} /><span>Novo reporte</span></button>
-        <div className="sidebar-bottom">
-          <div className="demo-profile"><span className="avatar"><UserRound size={17} /></span><span><strong>Modo demonstração</strong><small>Vila do Canal</small></span><ChevronRight size={16} /></div>
-          <button className="restore-button" type="button" onClick={restoreDemo}><RefreshCcw size={15} />Restaurar dados</button>
-        </div>
-      </aside>
 
-      <header className="topbar">
-        <div className="mobile-brand"><TydeMark small /><strong>tyde</strong></div>
-        <button type="button" className="location-button" onClick={() => setView("map")}>
-          <span className="location-icon"><MapPin size={17} /></span>
-          <span><small>Sua região</small><strong>{selectedRegion.name}</strong></span>
-          <ChevronDown size={16} />
-        </button>
-        <div className="topbar-actions">
-          <span className="demo-badge"><span className="live-dot" />Dados simulados</span>
-          <button type="button" className="icon-button" aria-label="Abrir alertas" onClick={() => setView("alerts")}><Bell size={19} /><span className="notification-dot" /></button>
-          <button type="button" className="profile-button" aria-label="Perfil de demonstração">AT</button>
+        <div className="header-context">
+          <span className="context-icon" aria-hidden="true"><MapPin size={16} /></span>
+          <span>
+            <small>Centro integrado</small>
+            <strong>Pernambuco em vigilância</strong>
+          </span>
+        </div>
+
+        <div className="header-actions">
+          <span className="simulation-badge"><i aria-hidden="true" /> Cenário demonstrativo</span>
+          <button className="header-icon-button" type="button" aria-label="Ver dois alertas operacionais" onClick={() => setToast("2 alertas aguardam validação regional.")}>
+            <BellRing size={18} />
+            <b>2</b>
+          </button>
+          <button className="operator-button" type="button" aria-label="Perfil da central integrada">CI</button>
         </div>
       </header>
 
-      <main className="main-content">
-        <div className="scenario-bar" aria-label="Simulador de cenário">
-          <span className="scenario-label"><Sparkles size={15} />Simular cenário</span>
-          <div className="scenario-options">
-            {(Object.keys(scenarios) as ScenarioId[]).map((id) => {
-              const ScenarioIcon = scenarios[id].icon;
-              return <button type="button" key={id} data-short={scenarios[id].short} className={scenario === id ? "active" : ""} onClick={() => { setScenario(id); setToast(`Cenário “${scenarios[id].label}” aplicado ao território.`); }}><ScenarioIcon size={15} /><span>{scenarios[id].label}</span></button>;
-            })}
+      <div className="status-ribbon" role="status">
+        <span><Radio size={13} aria-hidden="true" /> Operação ativa</span>
+        <span><Database size={13} aria-hidden="true" /> 185 recortes territoriais</span>
+        <span><Clock3 size={13} aria-hidden="true" /> Atualização simulada: agora</span>
+        <span className="ribbon-source">Base geográfica oficial do IBGE · indicadores de treinamento</span>
+      </div>
+
+      <div className="command-workspace">
+        <aside className="left-rail" aria-label="Priorização territorial">
+          <section className="rail-section state-summary">
+            <div className="section-title-row">
+              <div>
+                <span className="section-kicker">Panorama estadual</span>
+                <h1>Prioridade territorial</h1>
+              </div>
+              <span className="live-indicator"><i /> ao vivo</span>
+            </div>
+            <div className="priority-summary" aria-label="Resumo das prioridades">
+              <div className="summary-critical"><strong>{String(priorityCounts.critical).padStart(2, "0")}</strong><span>Críticas</span></div>
+              <div className="summary-moderate"><strong>{String(priorityCounts.moderate).padStart(2, "0")}</strong><span>Moderadas</span></div>
+              <div className="summary-light"><strong>{String(priorityCounts.light).padStart(2, "0")}</strong><span>Leves</span></div>
+            </div>
+          </section>
+
+          <section className="rail-section disease-filter-section">
+            <div className="section-label"><Activity size={14} /> Doenças monitoradas</div>
+            <div className="disease-filters" role="group" aria-label="Filtrar marcadores por doença">
+              {diseaseOptions.map((disease) => (
+                <button
+                  key={disease.id}
+                  type="button"
+                  className={diseaseFilter === disease.id ? "active" : ""}
+                  onClick={() => selectDisease(disease.id)}
+                  aria-pressed={diseaseFilter === disease.id}
+                >
+                  {disease.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="rail-section territory-queue-section">
+            <div className="queue-heading">
+              <span className="section-label"><Radar size={14} /> Fila territorial</span>
+              <small>{queue.length} regiões</small>
+            </div>
+            <label className="region-search">
+              <Search size={14} aria-hidden="true" />
+              <span className="sr-only">Buscar região</span>
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar município ou região" />
+            </label>
+            <div className="territory-queue">
+              {queue.map((region, index) => (
+                <button
+                  key={region.id}
+                  type="button"
+                  className={selected.id === region.id ? "active" : ""}
+                  onClick={() => selectRegion(region)}
+                >
+                  <span className={`queue-rank rank-${region.priority}`}>{String(index + 1).padStart(2, "0")}</span>
+                  <span className="queue-copy">
+                    <strong>{region.name}</strong>
+                    <small>{region.geres} · {diseaseTotal(region, diseaseFilter)} sinais</small>
+                  </span>
+                  <span className={`queue-score score-${region.priority}`}>{region.score}</span>
+                  <ChevronRight size={14} aria-hidden="true" />
+                </button>
+              ))}
+              {queue.length === 0 && <p className="empty-state">Nenhuma região encontrada.</p>}
+            </div>
+          </section>
+
+          <section className="rail-section emergency-hub" aria-labelledby="emergency-title">
+            <div className="hub-heading">
+              <span className="hub-icon"><Siren size={15} /></span>
+              <div><span className="section-kicker">Hub informacional</span><h2 id="emergency-title">Canais de resposta</h2></div>
+            </div>
+            <div className="contact-grid">
+              {emergencyContacts.map((contact) => {
+                const Icon = contact.icon;
+                return (
+                  <a key={contact.id} href={contact.href} aria-label={`Ligar para ${contact.label}: ${contact.number}`}>
+                    <Icon size={15} aria-hidden="true" />
+                    <span><strong>{contact.label}</strong><small>{contact.detail}</small></span>
+                    <b>{contact.number}</b>
+                  </a>
+                );
+              })}
+            </div>
+          </section>
+        </aside>
+
+        <section className="map-panel" aria-labelledby="territory-map-heading">
+          <div className="map-panel-header">
+            <div>
+              <span className="section-kicker">Consciência situacional</span>
+              <h2 id="territory-map-heading">Território de Pernambuco</h2>
+              <p>Prioridades epidemiológicas e rede de resposta em uma única visão operacional.</p>
+            </div>
+            <div className="map-mode-control" role="group" aria-label="Camada do mapa">
+              <Layers3 size={15} aria-hidden="true" />
+              {mapModes.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button key={item.id} type="button" className={mapMode === item.id ? "active" : ""} onClick={() => setMapMode(item.id)} aria-pressed={mapMode === item.id}>
+                    <Icon size={13} aria-hidden="true" /> {item.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <span className="updated-label">Atualizado agora</span>
-        </div>
 
-        {view === "overview" && (
-          <section className="view view-overview" aria-labelledby="overview-title">
-            <div className="hero-card">
-              <Image src="/tyde-urban-intelligence.png" alt="Vista urbana após chuva com agentes comunitários analisando áreas de risco" fill priority unoptimized sizes="(max-width: 900px) 100vw, calc(100vw - 300px)" />
-              <div className="hero-overlay" />
-              <div className="hero-content">
-                <span className="eyebrow"><span className="live-dot" />Monitoramento preventivo</span>
-                <h1 id="overview-title">O risco antes<br />do impacto.</h1>
-                <p>Clima, saúde e voz da comunidade transformados em ação no território.</p>
-                <div className="hero-actions">
-                  <button type="button" className="button button-primary" onClick={() => setView("map")}>Explorar o mapa<ArrowUpRight size={17} /></button>
-                  <button type="button" className="button button-glass" onClick={openReport}><Plus size={17} />Reportar um risco</button>
+          <PernambucoMap selected={selected} onSelect={selectRegion} disease={diseaseFilter} mode={mapMode} />
+
+          <footer className="map-footer">
+            <div className="map-legend" aria-label="Legenda de prioridade">
+              <span><i className="legend-critical" /> Crítica</span>
+              <span><i className="legend-moderate" /> Moderada</span>
+              <span><i className="legend-light" /> Leve</span>
+            </div>
+            <a href="https://www.ibge.gov.br/geociencias/organizacao-do-territorio/malhas-territoriais/15774-malhas.html" target="_blank" rel="noreferrer">
+              Malha territorial IBGE <ArrowUpRight size={12} />
+            </a>
+          </footer>
+        </section>
+
+        <aside className="right-rail" aria-label="Inteligência da região selecionada">
+          <div className="region-detail" key={selected.id}>
+            <section className="region-overview">
+              <div className="detail-topline">
+                <span>{selected.geres} · {selected.updated}</span>
+                <PriorityBadge priority={selected.priority} />
+              </div>
+              <div className="region-title-row">
+                <div>
+                  <span className="section-kicker">Região selecionada</span>
+                  <h2>{selected.name}</h2>
+                  <p>{selected.macroregion} · {selected.population} hab.</p>
+                </div>
+                <div className={`risk-gauge gauge-${selected.priority}`} aria-label={`Índice de prioridade ${selected.score} de 100`}>
+                  <strong>{selected.score}</strong><small>/100</small>
                 </div>
               </div>
-              <div className="hero-risk-card">
-                <div className="risk-card-top"><span>Agora, no seu entorno</span><RiskPill score={selectedScore} /></div>
-                <div className="risk-number"><strong>{selectedScore}</strong><span>/100<br />índice integrado</span></div>
-                <div className="risk-progress"><span style={{ width: `${selectedScore}%` }} /></div>
-                <p><AlertTriangle size={16} />{selectedFactors[0]}</p>
-                <button type="button" onClick={() => setView("map")}>Entender este risco<ChevronRight size={16} /></button>
+              <p className="region-summary">{selected.summary}</p>
+            </section>
+
+            <section className="signal-section">
+              <div className="section-label"><Stethoscope size={14} /> Sinais por doença</div>
+              <div className="signal-list">
+                {selected.diseases.map((disease) => (
+                  <button key={disease.id} type="button" onClick={() => selectDisease(disease.id)} aria-label={`Filtrar mapa por ${disease.name}`}>
+                    <span className={`disease-dot disease-${disease.id}`} />
+                    <span><strong>{disease.name}</strong><small>Janela móvel de 14 dias</small></span>
+                    <b>{formatNumber(disease.cases)}</b>
+                    <em className={disease.trend > 0 ? "trend-up" : disease.trend < 0 ? "trend-down" : ""}>{disease.trend > 0 ? "+" : ""}{disease.trend}%</em>
+                  </button>
+                ))}
               </div>
-            </div>
+            </section>
 
-            <div className="signal-strip">
-              <div className="signal-item"><span className="signal-icon rain"><CloudRain size={20} /></span><span><small>Chuva acumulada · 24h</small><strong>{scenarios[scenario].rain}</strong></span><em className={scenario === "stable" ? "trend-down" : "trend-up"}>{scenario === "stable" ? "−18%" : "+34%"}</em></div>
-              <div className="signal-item"><span className="signal-icon forecast"><Waves size={20} /></span><span><small>Previsão · próximas 6h</small><strong>{scenarios[scenario].next}</strong></span><em>{scenario === "rain" ? "Pico em 2h" : "Em queda"}</em></div>
-              <div className="signal-item"><span className="signal-icon temperature"><ThermometerSun size={20} /></span><span><small>Sensação térmica</small><strong>31°</strong></span><em>Umidade 84%</em></div>
-              <div className="signal-item"><span className="signal-icon reports"><Users size={20} /></span><span><small>Reportes próximos</small><strong>{selectedRegion.reports + extraReports}</strong></span><em className="trend-up">{extraReports ? `+${extraReports} agora` : "+3 em 2h"}</em></div>
-            </div>
-
-            <div className="overview-grid">
-              <article className="card map-overview-card">
-                <div className="card-header"><div><span className="section-kicker">Leitura territorial</span><h2>Risco por região</h2></div><button type="button" className="text-button" onClick={() => setView("map")}>Abrir mapa<ArrowUpRight size={16} /></button></div>
-                <CityMap scenario={scenario} layer={layer} selectedId={selectedRegionId} onSelect={selectRegion} reports={reports} compact />
-                <div className="map-card-footer"><span><i className="legend-dot legend-critical" />{criticalRegions || 1} região crítica</span><span><i className="legend-dot legend-high" />2 em atenção alta</span><span className="city-score"><Gauge size={15} />Índice da cidade <strong>{cityScore}</strong></span></div>
-              </article>
-
-              <article className="card actions-card">
-                <div className="card-header"><div><span className="section-kicker">Orientação personalizada</span><h2>O que fazer agora</h2></div><span className="action-safe"><ShieldCheck size={15} />Para sua região</span></div>
-                <div className="action-list">
-                  <div className="action-row important"><span className="action-number">01</span><span><strong>Evite a Av. do Canal</strong><small>Há acúmulo de água e baixa visibilidade na via.</small></span><Route size={19} /></div>
-                  <div className="action-row"><span className="action-number">02</span><span><strong>Não toque na água da enchente</strong><small>Ela pode estar contaminada com urina de animais e esgoto.</small></span><Droplets size={19} /></div>
-                  <div className="action-row"><span className="action-number">03</span><span><strong>Revise seu quintal após a chuva</strong><small>Elimine recipientes com água parada quando for seguro.</small></span><Leaf size={19} /></div>
-                </div>
-                <button type="button" className="button button-soft" onClick={() => setView("alerts")}>Ver todas as orientações<ChevronRight size={16} /></button>
-              </article>
-            </div>
-
-            <div className="bottom-grid">
-              <article className="card alert-preview-card">
-                <div className="card-header"><div><span className="section-kicker">Central de alertas</span><h2>Movimentos recentes</h2></div><button type="button" className="text-button" onClick={() => setView("alerts")}>Ver todos<ChevronRight size={16} /></button></div>
-                <div className="mini-alert-list">
-                  <button type="button" onClick={() => setView("map")}><span className="mini-alert-icon critical"><Siren size={18} /></span><span><strong>Alagamento em progressão</strong><small>Vila do Canal · tendência de aumento em 2h</small></span><RiskPill score={86} compact /></button>
-                  <button type="button" onClick={() => setView("map")}><span className="mini-alert-icon health"><HeartPulse size={18} /></span><span><strong>Prevenção pós-chuva</strong><small>Jardim Esperança · risco sanitário elevado</small></span><RiskPill score={68} compact /></button>
-                </div>
-              </article>
-              <article className="card community-card">
-                <div className="community-visual"><span className="community-dot dot-one" /><span className="community-dot dot-two" /><span className="community-dot dot-three" /><span className="community-core"><Users size={23} /></span></div>
-                <div><span className="section-kicker">Inteligência comunitária</span><h2>Cada reporte protege o entorno.</h2><p>Moradores, ACS e gestão pública enxergam a mesma situação e acompanham a resposta.</p></div>
-                <button type="button" className="button button-dark" onClick={openReport}>Fazer um reporte<Send size={16} /></button>
-              </article>
-            </div>
-          </section>
-        )}
-
-        {view === "map" && (
-          <section className="view map-view" aria-labelledby="map-title">
-            <div className="view-heading"><div><span className="section-kicker">Território vivo</span><h1 id="map-title">Mapa de risco integrado</h1><p>Selecione uma região para entender o risco e as ações recomendadas.</p></div><button type="button" className="button button-primary" onClick={openReport}><Plus size={17} />Reportar neste mapa</button></div>
-            <div className="map-workspace">
-              <div className="map-main-panel">
-                <div className="map-toolbar">
-                  <div className="layer-control"><Layers3 size={16} />{layers.map((item) => <button type="button" key={item.id} className={layer === item.id ? "active" : ""} onClick={() => setLayer(item.id)}>{item.label}</button>)}</div>
-                  <button type="button" className="locate-button" onClick={() => setSelectedRegionId("canal")}><LocateFixed size={16} /><span>Perto de mim</span></button>
-                </div>
-                <CityMap scenario={scenario} layer={layer} selectedId={selectedRegionId} onSelect={(region) => setSelectedRegionId(region.id)} reports={reports} />
-                <div className="rain-timeline"><span><CloudRain size={16} />Chuva nas próximas horas</span>{[12, 28, 56, 88, 72, 42].map((value, index) => <div className="rain-hour" key={index}><i style={{ height: `${value}%` }} /><small>{index * 2}h</small></div>)}<strong>{scenario === "rain" ? "Pico previsto às 22h" : "Tendência de queda"}</strong></div>
+            <section className={`guidance-card guidance-${selected.priority}`}>
+              <div className="guidance-heading">
+                <span><ClipboardCheck size={16} /></span>
+                <div><small>Orientação personalizada</small><h3>{priorityMeta[selected.priority].copy}</h3></div>
               </div>
-              <aside className="region-panel">
-                <div className="region-panel-header"><span className="section-kicker">Região selecionada</span><h2>{selectedRegion.name}</h2><p><MapPin size={14} />{selectedRegion.distance} da sua localização</p></div>
-                <div className="region-risk-summary"><div><span>Risco {layer === "integrated" ? "integrado" : layers.find((item) => item.id === layer)?.label.toLowerCase()}</span><strong>{selectedScore}<small>/100</small></strong></div><RiskPill score={selectedScore} compact /></div>
-                <div className="risk-meter"><span style={{ width: `${selectedScore}%` }} /></div>
-                <div className="trend-callout"><Activity size={18} /><span><strong>{selectedRegion.trend > 0 ? `+${selectedRegion.trend}% nas próximas 3h` : "Tendência de redução"}</strong><small>com o cenário {scenarios[scenario].label.toLowerCase()}</small></span></div>
-                <div className="why-risk"><h3>Por que este risco?</h3>{selectedFactors.map((factor, index) => <div key={factor}><span>{index + 1}</span><p>{factor}</p></div>)}</div>
-                <div className="region-stats"><div><small>Moradores expostos</small><strong>{selectedRegion.people.toLocaleString("pt-BR")}</strong></div><div><small>Reportes ativos</small><strong>{selectedRegion.reports + extraReports}</strong></div></div>
-                <div className="nearest-unit"><span className="unit-icon"><Stethoscope size={18} /></span><span><small>Apoio mais próximo</small><strong>{selectedRegion.unit}</strong><em>{selectedRegion.distance} · aberto agora</em></span><ChevronRight size={17} /></div>
-                <button type="button" className="button button-primary button-full" onClick={() => setView("alerts")}>Ver orientações desta região<ArrowUpRight size={17} /></button>
-              </aside>
-            </div>
-          </section>
-        )}
-
-        {view === "alerts" && (
-          <section className="view alerts-view" aria-labelledby="alerts-title">
-            <div className="view-heading"><div><span className="section-kicker">Comunicação que vira ação</span><h1 id="alerts-title">Alertas e orientações</h1><p>Prioridades para agora, próximas horas e prevenção sanitária.</p></div><span className="alert-count"><Bell size={17} />3 alertas ativos</span></div>
-            <div className="alerts-layout">
-              <div className="alert-feed">
-                <div className="feed-section-title"><span>Agora</span><i>2</i></div>
-                <article className="full-alert critical-alert"><div className="full-alert-icon"><Siren size={24} /></div><div className="full-alert-content"><div><span className="alert-tag">Risco crítico · {selectedRegion.distance}</span><span className="alert-time"><Clock3 size={14} />há 6 min</span></div><h2>Alagamento em progressão na Vila do Canal</h2><p>Chuva acumulada elevada, elevação do canal e novos reportes indicam risco crescente nas próximas duas horas.</p><div className="alert-action"><Route size={18} /><span><strong>Ação recomendada</strong><small>Evite a Av. do Canal e nunca atravesse uma área inundada.</small></span></div><button type="button" className="text-button light" onClick={() => setView("map")}>Ver área afetada no mapa<ArrowUpRight size={16} /></button></div></article>
-                <article className="full-alert health-alert"><div className="full-alert-icon"><HeartPulse size={24} /></div><div className="full-alert-content"><div><span className="alert-tag">Risco sanitário alto</span><span className="alert-time"><Clock3 size={14} />há 18 min</span></div><h2>Evite contato com água contaminada</h2><p>Há reportes de esgoto extravasado no Jardim Esperança. Crianças, gestantes e idosos exigem atenção redobrada.</p><div className="alert-action"><ShieldCheck size={18} /><span><strong>Se houve contato</strong><small>Lave a pele com água limpa e sabão. Em caso de febre, procure uma UBS.</small></span></div></div></article>
-                <div className="feed-section-title"><span>Próximas horas</span><i>1</i></div>
-                <article className="full-alert rain-alert"><div className="full-alert-icon"><CloudRain size={24} /></div><div className="full-alert-content"><div><span className="alert-tag">Previsão · janela de 6h</span><span className="alert-time"><Clock3 size={14} />atualizado agora</span></div><h2>Novo núcleo de chuva se aproxima pelo oeste</h2><p>Pico estimado em duas horas. Os bairros Vila do Canal e Parque das Águas pedem maior atenção.</p></div></article>
+              <ol>
+                {selected.guidance.map((item, index) => (
+                  <li key={item}><span>{String(index + 1).padStart(2, "0")}</span><p>{item}</p></li>
+                ))}
+              </ol>
+              <div className="guidance-actions">
+                <button type="button" className="primary-action" onClick={dispatchGuidance} disabled={dispatchedId === selected.id}>
+                  {dispatchedId === selected.id ? <><Check size={15} /> Orientação enviada</> : <><Radio size={15} /> Despachar orientação</>}
+                </button>
+                <button type="button" className="icon-action" onClick={copyBrief} aria-label="Copiar resumo territorial" title="Copiar resumo"><Copy size={15} /></button>
               </div>
-              <aside className="preparedness-card">
-                <span className="preparedness-icon"><ClipboardCheck size={23} /></span><span className="section-kicker">Plano pessoal</span><h2>Você está preparado?</h2><p>Um checklist simples reduz sua exposição antes que o risco aumente.</p>
-                <label><input type="checkbox" defaultChecked /><span><Check size={14} />Rotas seguras identificadas</span></label>
-                <label><input type="checkbox" /><span><Check size={14} />Documentos em local protegido</span></label>
-                <label><input type="checkbox" /><span><Check size={14} />Água potável reservada</span></label>
-                <label><input type="checkbox" defaultChecked /><span><Check size={14} />Contato da família atualizado</span></label>
-                <div className="preparedness-score"><span><strong>50%</strong><small>do plano completo</small></span><div><i style={{ width: "50%" }} /></div></div>
-                <div className="emergency-help"><Building2 size={19} /><span><small>Ponto de apoio mais próximo</small><strong>Escola Municipal Horizonte</strong><em>1,1 km · capacidade disponível</em></span></div>
-              </aside>
-            </div>
-          </section>
-        )}
+            </section>
 
-        {view === "operations" && (
-          <section className="view operations-view" aria-labelledby="operations-title">
-            <div className="view-heading"><div><span className="section-kicker operational-kicker">Visão operacional</span><h1 id="operations-title">Prioridades do território</h1><p>Sinais comunitários e ambientais organizados para uma resposta mais rápida.</p></div><span className="operation-mode"><span className="live-dot" />Sala de situação ativa</span></div>
-            <div className="operations-kpis">
-              <article><span className="kpi-icon critical"><Siren size={20} /></span><span><small>Regiões críticas</small><strong>{criticalRegions || 1}</strong><em>+1 nas últimas 2h</em></span></article>
-              <article><span className="kpi-icon reports"><MessageSquareWarning size={20} /></span><span><small>Reportes ativos</small><strong>{activeReports}</strong><em>{reports.filter((item) => item.status === "Novo").length} aguardam triagem</em></span></article>
-              <article><span className="kpi-icon service"><Users size={20} /></span><span><small>Em atendimento</small><strong>{reports.filter((item) => item.status === "Em atendimento").length}</strong><em>3 equipes em campo</em></span></article>
-              <article><span className="kpi-icon timing"><Clock3 size={20} /></span><span><small>Tempo médio de resposta</small><strong>24<small>min</small></strong><em className="positive">−8 min esta semana</em></span></article>
-            </div>
-            <div className="operations-grid">
-              <article className="card ops-map-card"><div className="card-header"><div><span className="section-kicker">Risco integrado</span><h2>Hotspots prioritários</h2></div><button type="button" className="filter-button"><Filter size={15} />Todas as camadas<ChevronDown size={14} /></button></div><CityMap scenario={scenario} layer="integrated" selectedId={selectedRegionId} onSelect={(region) => setSelectedRegionId(region.id)} reports={reports} compact /><div className="hotspot-ranking">{regions.slice().sort((a, b) => scoreFor(b, scenario) - scoreFor(a, scenario)).slice(0, 3).map((region, index) => <button type="button" key={region.id} onClick={() => setSelectedRegionId(region.id)}><span className="rank">0{index + 1}</span><span><strong>{region.name}</strong><small>{region.people.toLocaleString("pt-BR")} pessoas potencialmente expostas</small></span><RiskPill score={scoreFor(region, scenario)} compact /></button>)}</div></article>
-              <article className="card ops-queue-card">
-                <div className="card-header"><div><span className="section-kicker">Triagem operacional</span><h2>Fila de ocorrências</h2></div><span className="queue-count">{filteredReports.length}</span></div>
-                <div className="queue-tools"><label><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar ocorrência" /></label><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filtrar por status"><option>Todos</option><option>Novo</option><option>Validado</option><option>Em atendimento</option><option>Resolvido</option></select></div>
-                <div className="incident-list">{filteredReports.map((report) => <article className={`incident-item ${report.isNew ? "incident-new" : ""}`} key={report.id}><div className={`incident-thumb thumb-${report.category.toLowerCase().replaceAll(" ", "-")}`} style={report.photo ? { backgroundImage: `url(${report.photo})` } : undefined}>{!report.photo && (report.category === "Alagamento" ? <Waves size={20} /> : report.category === "Água parada" ? <Droplets size={20} /> : report.category === "Entulho" ? <Trash2 size={20} /> : <AlertTriangle size={20} />)}</div><div className="incident-main"><div><span className={`status status-${report.status.toLowerCase().replaceAll(" ", "-")}`}>{report.status}</span><small>{report.time}</small></div><strong>{report.category}</strong><p>{report.region} · {report.place}</p><footer><span>{report.id}</span>{report.status !== "Resolvido" ? <button type="button" onClick={() => cycleStatus(report.id)}>Avançar status<ChevronRight size={14} /></button> : <span className="resolved"><CheckCircle2 size={14} />Concluído</span>}</footer></div></article>)}</div>
-              </article>
-            </div>
-          </section>
-        )}
-      </main>
+            <section className="support-section">
+              <div className="support-heading">
+                <span className="section-label"><Building2 size={14} /> Rede de suporte</span>
+                <span className="capacity-status"><i /> {selected.support.length} referências</span>
+              </div>
+              <div className="support-list">
+                {selected.support.map((unit) => (
+                  <div key={unit.name}>
+                    <span className="support-icon"><Hospital size={15} /></span>
+                    <span><strong>{unit.name}</strong><small>{unit.type}</small></span>
+                    <em className={unit.status === "Atenção" ? "status-attention" : ""}>{unit.status}</em>
+                  </div>
+                ))}
+              </div>
+            </section>
 
-      <nav className="mobile-nav" aria-label="Navegação móvel">
-        <button type="button" className={view === "overview" ? "active" : ""} onClick={() => setView("overview")}><Home size={19} /><span>Início</span></button>
-        <button type="button" className={view === "map" ? "active" : ""} onClick={() => setView("map")}><Map size={19} /><span>Mapa</span></button>
-        <button type="button" className="mobile-report" onClick={openReport}><Plus size={23} /><span>Reportar</span></button>
-        <button type="button" className={view === "alerts" ? "active" : ""} onClick={() => setView("alerts")}><Bell size={19} /><span>Alertas</span></button>
-        <button type="button" className={view === "operations" ? "active" : ""} onClick={() => setView("operations")}><ShieldCheck size={19} /><span>Operações</span></button>
-      </nav>
+            <p className="safety-note"><Info size={13} /> Os indicadores são simulados para demonstração. Em ocorrências reais, confirme a regulação e os canais oficiais.</p>
+          </div>
+        </aside>
+      </div>
 
-      {reportOpen && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) resetReport(); }}>
-          <section className="report-modal" role="dialog" aria-modal="true" aria-labelledby="report-title" data-testid="report-dialog">
-            <header><button type="button" className="icon-button" onClick={reportStep === 1 ? resetReport : () => setReportStep(reportStep - 1)} aria-label={reportStep === 1 ? "Fechar" : "Voltar"}>{reportStep === 1 ? <X size={19} /> : <ArrowLeft size={19} />}</button><div><span>Reporte comunitário</span><strong id="report-title">{reportStep === 1 ? "O que você encontrou?" : reportStep === 2 ? "Onde e como está?" : "Confirme seu reporte"}</strong></div><span className="step-label">{reportStep}/3</span></header>
-            <div className="step-progress"><i className={reportStep >= 1 ? "done" : ""} /><i className={reportStep >= 2 ? "done" : ""} /><i className={reportStep >= 3 ? "done" : ""} /></div>
-            {reportStep === 1 && <div className="report-step"><p className="step-intro">Escolha a categoria mais próxima. Uma equipe poderá ajustá-la depois.</p><div className="category-grid">{categories.map((category) => { const Icon = category.icon; return <button type="button" key={category.id} className={reportCategory === category.id ? "selected" : ""} onClick={() => setReportCategory(category.id)}><span><Icon size={22} /></span><strong>{category.id}</strong><small>{category.copy}</small><i><Check size={13} /></i></button>; })}</div><button type="button" className="button button-primary button-full" onClick={() => setReportStep(2)}>Continuar<ChevronRight size={17} /></button></div>}
-            {reportStep === 2 && <div className="report-step"><div className="upload-location-grid"><label className={`photo-uploader ${photoPreview ? "has-photo" : ""}`} style={photoPreview ? { backgroundImage: `linear-gradient(rgba(7,29,34,.15), rgba(7,29,34,.5)), url(${photoPreview})` } : undefined}><input type="file" accept="image/*" onChange={handlePhoto} /><span className="upload-icon">{photoPreview ? <Camera size={22} /> : <Upload size={22} />}</span><strong>{photoPreview ? "Foto adicionada" : "Adicionar uma foto"}</strong><small>{photoPreview ? "Toque para substituir" : "Ajuda a equipe a validar o risco"}</small></label><button type="button" className={`location-confirm ${locationConfirmed ? "confirmed" : ""} ${locationError ? "unavailable" : ""}`} onClick={confirmLocation}><span>{locationError ? <MapPin size={22} /> : <LocateFixed size={22} />}</span><strong>{locationConfirmed ? "Localização confirmada" : locationError ? "Usando referência manual" : "Usar minha localização"}</strong><small>{locationConfirmed || locationError ? selectedRegion.name : "Você poderá revisar antes de enviar"}</small>{locationConfirmed && <i><Check size={14} /></i>}</button></div><label className="field-label"><span>Gravidade percebida</span><select value={reportSeverity} onChange={(event) => setReportSeverity(event.target.value as CommunityReport["severity"])}><option>Moderada</option><option>Alta</option><option>Crítica</option></select></label><label className="field-label"><span>Conte brevemente o que está acontecendo <em>opcional</em></span><textarea value={reportDescription} onChange={(event) => setReportDescription(event.target.value)} placeholder="Ex.: água acumulada perto de casas e com mau cheiro..." maxLength={240} /><small>{reportDescription.length}/240</small></label><button type="button" className="button button-primary button-full" onClick={() => setReportStep(3)}>Revisar reporte<ChevronRight size={17} /></button></div>}
-            {reportStep === 3 && <div className="report-step"><div className="report-summary"><div className="summary-map"><div className="summary-pin"><MapPin size={18} /></div><div className="summary-ring" /><span>{selectedRegion.name}</span></div><div className="summary-details"><span className="summary-icon"><Droplets size={20} /></span><span><small>Categoria</small><strong>{reportCategory}</strong><em>{reportSeverity} · próximo à sua localização</em></span></div>{reportDescription && <p className="summary-description">“{reportDescription}”</p>}<div className="privacy-note"><ShieldCheck size={18} /><span><strong>Seu reporte pode ser anônimo</strong><small>Nenhum dado pessoal será exibido publicamente.</small></span></div></div><div className="instant-guidance"><Info size={18} /><span><strong>Enquanto isso</strong><small>{reportCategory === "Água parada" ? "Não toque no material. Se for seguro, mantenha crianças e animais afastados." : reportCategory === "Alagamento" ? "Não atravesse a área e procure uma rota mais alta e segura." : "Evite contato direto e mantenha distância do ponto reportado."}</small></span></div><button type="button" className="button button-primary button-full submit-report" onClick={submitReport}>Enviar reporte<Send size={17} /></button><p className="submission-note">Ao enviar, você receberá um protocolo para acompanhar a resposta.</p></div>}
-          </section>
-        </div>
-      )}
-
-      {toast && <div className="toast" role="status"><span><CheckCircle2 size={19} /></span><p>{toast}</p><button type="button" onClick={() => setToast("")} aria-label="Fechar aviso"><X size={15} /></button></div>}
-    </div>
+      {toast && <div className="toast" role="status"><ShieldCheck size={16} /> {toast}</div>}
+    </main>
   );
 }

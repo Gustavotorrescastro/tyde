@@ -13,33 +13,40 @@ async function render() {
   );
 }
 
-test("renderiza a experiência Tyde sem depender de serviços externos", async () => {
+test("renderiza o centro de comando epidemiologico de Pernambuco", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<title>Tyde — O risco antes do impacto<\/title>/i);
-  assert.match(html, /O risco antes/);
-  assert.match(html, /Risco por região/);
-  assert.match(html, /Reportar um risco/);
-  assert.match(html, /Dados simulados/);
-  assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/i);
+  assert.match(html, /<title>Tyde Comando — Inteligência epidemiológica de Pernambuco<\/title>/i);
+  assert.match(html, /Pernambuco em vigilância/i);
+  assert.match(html, /Território de Pernambuco/i);
+  assert.match(html, /Canais de resposta/i);
+  assert.match(html, /Orientação personalizada/i);
+  assert.match(html, /Cenário demonstrativo/i);
+  assert.doesNotMatch(html, /Reportar um risco|Visão geral|codex-preview|react-loading-skeleton/i);
 });
 
-test("mantém os recursos visuais locais e remove o preview inicial", async () => {
-  const [page, layout, packageJson] = await Promise.all([
+test("usa a malha geografica local e preserva as interacoes operacionais", async () => {
+  const [page, layout, packageJson, mapFile] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
+    readFile(new URL("../app/pernambuco-municipios.json", import.meta.url), "utf8"),
   ]);
 
-  assert.match(page, /tyde-urban-intelligence\.png/);
-  assert.match(page, /localStorage/);
-  assert.match(page, /navigator\.geolocation/);
-  assert.match(layout, /Tyde — O risco antes do impacto/);
-  assert.doesNotMatch(page, /_sites-preview|SkeletonPreview/);
+  const geography = JSON.parse(mapFile);
+  assert.equal(geography.type, "FeatureCollection");
+  assert.equal(geography.features.length, 185);
+  assert.match(page, /PernambucoGeometry/);
+  assert.match(page, /tel:192/);
+  assert.match(page, /navigator\.clipboard/);
+  assert.match(page, /dispatchGuidance/);
+  assert.match(page, /selectDisease/);
+  assert.match(layout, /Tyde Comando/);
+  assert.doesNotMatch(page, /localStorage|navigator\.geolocation|_sites-preview|SkeletonPreview/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
-  await access(new URL("../public/tyde-urban-intelligence.png", import.meta.url));
-  await assert.rejects(access(new URL("../app/_sites-preview/SkeletonPreview.tsx", import.meta.url)));
+  await access(new URL("../public/og.png", import.meta.url));
+  await assert.rejects(access(new URL("../app/data.ts", import.meta.url)));
 });

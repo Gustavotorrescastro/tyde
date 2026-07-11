@@ -2,7 +2,7 @@
   "name": "tyde-civic-intelligence",
   "version": "0.1.0",
   "private": true,
-  "description": "Base visual local da plataforma Tyde para prevenção climática, sanitária e comunitária.",
+  "description": "Centro de comando epidemiologico territorial para autoridades e equipes de saude e resgate em Pernambuco.",
   "engines": {
     "node": ">=22.13.0"
   },

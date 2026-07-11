@@ -1,23 +1,24 @@
-# Tyde Web
+# Tyde Comando Web
 
-Aplicação responsiva da Tyde construída com React, TypeScript e Vinext.
+Centro de comando epidemiológico de Pernambuco construído com React, TypeScript, Vinext e Cloudflare Workers.
 
 ## Comandos
 
 ```bash
 npm install
 npm run dev
+npm run lint
 npm test
 ```
 
-O protótipo é local-first: cenários climáticos, regiões, alertas, reportes e recursos de saúde usam dados fictícios determinísticos. Nenhuma chave de API é necessária.
+O painel roda com a malha geográfica armazenada localmente e indicadores epidemiológicos simulados. Nenhuma chave de API é necessária.
 
-## Superfícies
+## Experiencia
 
-- **Visão geral:** risco próximo, clima, mapa e ações imediatas;
-- **Mapa:** camadas territoriais e explicação do risco por região;
-- **Reportar:** fluxo comunitário com foto, localização e protocolo;
-- **Alertas:** comunicação de emergência e orientações sanitárias;
-- **Operações:** hotspots, fila de ocorrências e acompanhamento da resposta.
+- mapa central de Pernambuco com limites municipais;
+- marcadores de prioridade e filtros por doença;
+- orientação contextual para saúde e resgate;
+- hub de emergência e rede regional de suporte;
+- layout de página única adaptado para desktop, tablet e celular.
 
-Novos reportes são mantidos no `localStorage` do navegador e podem ser removidos com **Restaurar dados**.
+Os dados de casos, tendências, capacidade e prioridade são exclusivamente demonstrativos.
