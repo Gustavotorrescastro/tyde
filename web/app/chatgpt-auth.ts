@@ -34,7 +34,7 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
     fullName,
   };
 }
-
+https://chatgpt.com/g/g-p-6a525816b6a08191b65a377a3c57eafc/c/6a52675e-6770-83e9-a2bc-dcbb262566d3
 export async function requireChatGPTUser(
   returnTo: string,
 ): Promise<ChatGPTUser> {
