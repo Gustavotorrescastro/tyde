@@ -1,29 +1,44 @@
 # Tyde Comando Web
 
-Centro de comando epidemiológico de Pernambuco construído com React, TypeScript, Vinext, MapLibre e Cloudflare Workers.
+Centro de comando territorial do Recife construído com React, TypeScript, Vinext, MapLibre e Cloudflare Workers.
 
 ## Comandos
 
 ```bash
 npm install
+npm run data:territory
 npm run data:sync
 npm run dev
 npm run lint
 npm test
 ```
 
-O painel roda com a malha municipal de Pernambuco armazenada localmente, indicadores municipais sincronizados do InfoDengue/Fiocruz e totais estaduais do boletim SES-PE/CIEVS. Nenhuma chave de API é necessária.
+`data:territory` baixa, normaliza e valida a malha oficial dos bairros. `data:sync` atualiza essa malha e, em seguida, a fotografia epidemiológica usada pela aplicação.
 
-## Experiencia
+## Experiência
 
-- mapa interativo de Pernambuco com zoom, clique e limites municipais em polígonos;
-- filtros para dengue e chikungunya com prioridade por município;
-- rotas operacionais via OSRM a partir da localização autorizada ou origem definida no mapa;
-- indicadores compactos, ação recomendada e hub de emergência;
-- layout de página única adaptado para desktop, tablet e celular.
+- mapa operacional escuro focado exclusivamente no Recife;
+- 94 bairros em geometrias `MultiPolygon`, agrupados nas RPAs 1 a 6;
+- divisores territoriais, rótulos de bairros, destaque da seleção e filtro visual por RPA;
+- busca, lista territorial e detalhes de área, RPA e microrregião;
+- filtros de dengue e chikungunya com indicador do Recife em escala municipal;
+- rotas via OSRM usando geolocalização ou origem definida manualmente no mapa;
+- zoom, visão geral, localização, navegação externa e links de emergência funcionais;
+- animações suaves com alternativa para `prefers-reduced-motion`;
+- layout responsivo para desktop, tablet e celular.
 
-## Fontes
+## Escala dos dados
 
-- InfoDengue/Fiocruz: dados municipais de dengue e chikungunya por semana epidemiológica.
-- SES-PE/CIEVS: Informe Epidemiologico Arboviroses SE 01 a 26/2026, publicado em 08/07/2026.
-- IBGE: base municipal de Pernambuco.
+A malha territorial é armazenada localmente em `app/recife-neighborhoods.json`. Ela contém códigos e nomes únicos para os 94 bairros, as RPAs 1 a 6, microrregiões, áreas e o bbox do Recife.
+
+Os dados de dengue e chikungunya permanecem na escala municipal disponível no InfoDengue. Eles contextualizam o Recife como um todo e não são atribuídos individualmente aos bairros. As cores territoriais representam as RPAs.
+
+## Fontes e serviços
+
+- Prefeitura do Recife — Portal de Dados Abertos: limites, nomes, RPAs, microrregiões e áreas dos bairros, sob licença ODbL;
+- InfoDengue/Fiocruz: indicadores municipais de dengue e chikungunya por semana epidemiológica;
+- OpenStreetMap e CARTO: mapa-base e atribuição cartográfica;
+- OSRM: cálculo de rotas terrestres;
+- Google Maps: abertura opcional da navegação externa.
+
+Nenhuma chave de API é necessária para executar a experiência atual.

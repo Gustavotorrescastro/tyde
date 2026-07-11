@@ -2,7 +2,7 @@
   "name": "tyde-civic-intelligence",
   "version": "0.1.0",
   "private": true,
-  "description": "Centro de comando epidemiologico territorial para autoridades e equipes de saude e resgate em Pernambuco.",
+  "description": "Mapa territorial dos 94 bairros e das seis RPAs do Recife para equipes de operacao e vigilancia.",
   "engines": {
     "node": ">=22.13.0"
   },
@@ -13,7 +13,8 @@
     "test": "npm run build && node --test tests/rendered-html.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
-    "data:sync": "node scripts/sync-epidemiology.mjs"
+    "data:territory": "node scripts/sync-recife-neighborhoods.mjs",
+    "data:sync": "npm run data:territory && node scripts/sync-epidemiology.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

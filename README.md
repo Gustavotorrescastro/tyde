@@ -1,26 +1,34 @@
 # Tyde Comando
 
-**Pernambuco em vigilância.**
+**Recife em vigilância territorial.**
 
-Tyde é um painel territorial de página única para autoridades, centrais de regulação e equipes de saúde e resgate. A experiência concentra a base geográfica de Pernambuco, sinais epidemiológicos, prioridade regional, rede de suporte e orientações de resposta.
+Tyde é um painel de página única para autoridades, centrais de regulação e equipes de saúde e resgate. A experiência concentra a malha oficial dos 94 bairros do Recife, suas 6 Regiões Político-Administrativas (RPAs), contexto epidemiológico municipal e ferramentas operacionais de navegação e resposta.
 
 ## O que funciona
 
-- malha geográfica oficial do IBGE com 185 recortes territoriais de Pernambuco;
-- marcadores interativos classificados como críticos, moderados ou leves;
-- filtros de dengue, chikungunya, leptospirose e SRAG;
-- fila territorial ordenada por prioridade e busca por região;
-- orientação operacional personalizada para cada marcador selecionado;
-- hub com SAMU, Bombeiros, Defesa Civil, CIEVS PE e unidades de suporte;
-- camadas de prioridade, doenças e suporte;
-- experiência responsiva, acessível e sem dependência de serviços externos.
+- mapa escuro e interativo, inspirado em centrais de monitoramento, construído com MapLibre;
+- 94 bairros do Recife em polígonos locais, com divisores territoriais e nomes no mapa;
+- cores, legenda e filtros para as RPAs 1 a 6;
+- busca por bairro, seleção territorial e painel com área, RPA e microrregião;
+- filtros de dengue e chikungunya com leitura epidemiológica do município do Recife;
+- rotas via OSRM a partir da geolocalização autorizada ou de uma origem escolhida no mapa;
+- controles de zoom, visão geral do Recife, localização e navegação externa;
+- canais funcionais para SAMU, Bombeiros, Defesa Civil e CIEVS PE;
+- movimentos suaves no mapa e respeito à preferência de redução de movimento.
 
-Os indicadores epidemiológicos são demonstrativos e não representam a situação real do estado.
+Os limites, nomes, RPAs e microrregiões vêm do Portal de Dados Abertos da Prefeitura do Recife. Os indicadores do InfoDengue têm escala municipal e não são distribuídos artificialmente entre bairros; as cores do mapa identificam RPAs, não risco epidemiológico por bairro.
 
 ## Executar
 
 ```bash
+npm run setup
 npm run dev
+```
+
+Para sincronizar a malha territorial e os dados epidemiológicos:
+
+```bash
+npm --prefix web run data:sync
 ```
 
 Para validar a versão de produção:
@@ -31,8 +39,10 @@ npm test
 
 ## Estrutura
 
-- `web/app/page.tsx`: painel e interações operacionais;
-- `web/app/pernambuco-municipios.json`: base geográfica local;
+- `web/app/page.tsx`: painel e interações territoriais;
+- `web/app/components/InteractiveMap.tsx`: mapa, camadas, seleção, geolocalização e rotas;
+- `web/app/recife-neighborhoods.json`: GeoJSON local dos 94 bairros;
+- `web/scripts/sync-recife-neighborhoods.mjs`: sincronização e validação da malha oficial;
+- `web/app/epidemiology.json`: fotografia epidemiológica usada no painel;
 - `web/app/globals.css`: sistema visual, animações e responsividade;
-- `web/public/og.png`: imagem social criada para o projeto;
-- `web/tests`: verificações da experiência renderizada.
+- `web/tests`: verificações da renderização, da malha e dos controles.

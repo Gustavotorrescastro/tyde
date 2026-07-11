@@ -9,6 +9,7 @@ import {
   Flame,
   HeartPulse,
   Info,
+  Layers3,
   LocateFixed,
   MapPin,
   MapPinned,
@@ -17,18 +18,17 @@ import {
   Search,
   ShieldAlert,
 } from "lucide-react";
-import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import { useMemo, useState } from "react";
 import InteractiveMap, {
   featureCenter,
-  type MunicipalityCollection,
-  type Priority,
+  type NeighborhoodCollection,
   type RouteState,
 } from "./components/InteractiveMap";
 import epidemiologyJson from "./epidemiology.json";
-import PernambucoGeometry from "./pernambuco-municipios.json";
+import RecifeGeometry from "./recife-neighborhoods.json";
 
 type DiseaseId = "dengue" | "chikungunya";
+type AlertStatus = "critical" | "moderate" | "light" | "nodata";
 
 type DiseaseRecord = {
   week: number;
@@ -52,34 +52,20 @@ type MunicipalityDatum = {
   diseases: Record<"dengue" | "chikungunya" | "zika", DiseaseRecord | null>;
 };
 
-type StateTotal = {
-  notified: number;
-  probable: number;
-  confirmed: number;
-  discarded: number;
-  severe: number | null;
-  incidence100k: number;
-};
-
 type EpidemiologySnapshot = {
   meta: {
-    generatedAt: string;
     period: { year: number; weekStart: number; weekEnd: number };
-    modelVersion: string | null;
-    municipalityCount: number;
-    failedRequests: number;
     sources: {
       municipalityAlerts: { name: string; url: string; method: string };
-      stateTotals: { name: string; url: string; bulletin: string; publishedAt: string; capturedAt: string };
-      geography: { name: string; url: string };
     };
   };
-  stateTotals: Record<"dengue" | "chikungunya" | "zika", StateTotal>;
   municipalities: MunicipalityDatum[];
 };
 
 const snapshot = epidemiologyJson as EpidemiologySnapshot;
-const geography = PernambucoGeometry as unknown as FeatureCollection<Polygon | MultiPolygon, { codarea: string }>;
+const geography = RecifeGeometry as unknown as NeighborhoodCollection;
+const recifeMunicipality = snapshot.municipalities.find((municipality) => municipality.code === "2611606")
+  ?? (() => { throw new Error("O recorte epidemiológico municipal do Recife não está disponível."); })();
 
 const diseaseOptions: { id: DiseaseId; label: string }[] = [
   { id: "dengue", label: "Dengue" },
@@ -91,19 +77,14 @@ const diseaseLabels: Record<DiseaseId, string> = {
   chikungunya: "Chikungunya",
 };
 
-const priorityMeta: Record<Priority, { label: string; action: string }> = {
-  critical: { label: "Crítica", action: "Acione resposta local e bloqueio vetorial." },
-  moderate: { label: "Moderada", action: "Reforce busca ativa e monitore a evolução." },
-  light: { label: "Leve", action: "Mantenha vigilância semanal na rede local." },
-  nodata: { label: "Sem dado", action: "Confirme a situação com a regional de saúde." },
+const alertMeta: Record<AlertStatus, { label: string; message: string }> = {
+  critical: { label: "Vermelho", message: "O município está em nível de alerta vermelho no InfoDengue." },
+  moderate: { label: "Atenção", message: "O município está em nível de atenção no InfoDengue." },
+  light: { label: "Verde", message: "O município está em nível verde no InfoDengue." },
+  nodata: { label: "Sem dado", message: "Não há nível municipal disponível para o período." },
 };
 
-const alertLevelLabels: Record<number, string> = {
-  1: "Verde",
-  2: "Amarelo",
-  3: "Laranja",
-  4: "Vermelho",
-};
+const rpaOptions = [1, 2, 3, 4, 5, 6] as const;
 
 const emergencyContacts = [
   { label: "SAMU", number: "192", href: "tel:192", icon: Ambulance },
@@ -112,7 +93,7 @@ const emergencyContacts = [
   { label: "CIEVS PE", number: "24h", href: "tel:+5581994884267", icon: HeartPulse },
 ];
 
-function priorityFor(record: DiseaseRecord | null): Priority {
+function alertStatusFor(record: DiseaseRecord | null): AlertStatus {
   if (!record?.alertLevel) return "nodata";
   if (record.alertLevel >= 4) return "critical";
   if (record.alertLevel >= 2) return "moderate";
@@ -124,91 +105,52 @@ function formatInteger(value: number | null | undefined) {
   return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(value);
 }
 
-function formatDecimal(value: number | null | undefined) {
+function formatDecimal(value: number | null | undefined, maximumFractionDigits = 1) {
   if (value === null || value === undefined) return "—";
-  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(value);
-}
-
-function formatModelDate(value: string | null) {
-  if (!value) return "data indisponível";
-  return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
-}
-
-function priorityWeight(priority: Priority) {
-  if (priority === "critical") return 4;
-  if (priority === "moderate") return 3;
-  if (priority === "light") return 2;
-  return 1;
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits }).format(value);
 }
 
 export default function TydeCommandCenter() {
   const [disease, setDisease] = useState<DiseaseId>("dengue");
-  const [selectedCode, setSelectedCode] = useState("2611606");
+  const [selectedCode, setSelectedCode] = useState("19");
+  const [activeRpa, setActiveRpa] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [routeRequest, setRouteRequest] = useState(0);
   const [routeMode, setRouteMode] = useState<"geolocation" | "map">("geolocation");
   const [routeState, setRouteState] = useState<RouteState>({ status: "idle" });
 
-  const municipalityByCode = useMemo(
-    () => new Map(snapshot.municipalities.map((municipality) => [municipality.code, municipality])),
+  const neighborhoods = useMemo(
+    () => [...geography.features].sort((left, right) => left.properties.name.localeCompare(right.properties.name, "pt-BR")),
     [],
   );
 
-  const collection = useMemo<MunicipalityCollection>(() => ({
-    type: "FeatureCollection",
-    features: geography.features.map((feature) => {
-      const code = feature.properties.codarea;
-      const municipality = municipalityByCode.get(code);
-      const record = municipality?.diseases[disease] ?? null;
-      return {
-        ...feature,
-        properties: {
-          code,
-          name: municipality?.name ?? `Município ${code}`,
-          priority: priorityFor(record),
-          incidence100k: record?.incidence100k ?? null,
-          accumulatedNotifications: record?.accumulatedNotifications ?? null,
-          week: record?.week ?? null,
-          alertLevel: record?.alertLevel ?? null,
-        },
-      };
-    }),
-  }), [disease, municipalityByCode]);
+  const neighborhoodByCode = useMemo(
+    () => new Map(neighborhoods.map((feature) => [feature.properties.code, feature])),
+    [neighborhoods],
+  );
 
-  const rankedMunicipalities = useMemo(() => snapshot.municipalities
-    .map((municipality) => {
-      const record = municipality.diseases[disease];
-      const priority = priorityFor(record);
-      return { municipality, record, priority };
-    })
-    .sort((left, right) => {
-      const priorityDifference = priorityWeight(right.priority) - priorityWeight(left.priority);
-      if (priorityDifference !== 0) return priorityDifference;
-      return (right.record?.incidence100k ?? -1) - (left.record?.incidence100k ?? -1);
-    }), [disease]);
-
-  const visibleMunicipalities = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase("pt-BR");
-    if (!normalized) return rankedMunicipalities.slice(0, 12);
-    return rankedMunicipalities.filter(({ municipality }) => municipality.name.toLocaleLowerCase("pt-BR").includes(normalized)).slice(0, 20);
-  }, [query, rankedMunicipalities]);
-
-  const priorityCounts = useMemo(() => rankedMunicipalities.reduce((counts, item) => {
-    counts[item.priority] += 1;
+  const rpaCounts = useMemo(() => neighborhoods.reduce((counts, feature) => {
+    counts[feature.properties.rpa] = (counts[feature.properties.rpa] ?? 0) + 1;
     return counts;
-  }, { critical: 0, moderate: 0, light: 0, nodata: 0 } as Record<Priority, number>), [rankedMunicipalities]);
+  }, {} as Record<number, number>), [neighborhoods]);
 
-  const selectedMunicipality = municipalityByCode.get(selectedCode) ?? municipalityByCode.get("2611606")!;
-  const selectedRecord = selectedMunicipality.diseases[disease];
-  const selectedPriority = priorityFor(selectedRecord);
-  const selectedFeature = collection.features.find((feature) => feature.properties.code === selectedCode);
-  const selectedDestination = selectedFeature ? featureCenter(selectedFeature) : null;
-  const externalRouteUrl = selectedDestination
-    ? `https://www.google.com/maps/dir/?api=1&destination=${selectedDestination[1]},${selectedDestination[0]}`
-    : "https://www.google.com/maps";
-  const stateTotal = snapshot.stateTotals[disease];
+  const visibleNeighborhoods = useMemo(() => {
+    const normalized = query.trim().toLocaleLowerCase("pt-BR");
+    return neighborhoods.filter((feature) => {
+      const matchesRpa = activeRpa === null || feature.properties.rpa === activeRpa;
+      const matchesQuery = !normalized || feature.properties.name.toLocaleLowerCase("pt-BR").includes(normalized);
+      return matchesRpa && matchesQuery;
+    });
+  }, [activeRpa, neighborhoods, query]);
 
-  function selectMunicipality(code: string) {
+  const selectedFeature = neighborhoodByCode.get(selectedCode) ?? neighborhoods[0];
+  const selectedNeighborhood = selectedFeature.properties;
+  const selectedDestination = featureCenter(selectedFeature);
+  const selectedRecord = recifeMunicipality.diseases[disease];
+  const selectedAlert = alertStatusFor(selectedRecord);
+  const externalRouteUrl = `https://www.google.com/maps/dir/?api=1&destination=${selectedDestination[1]},${selectedDestination[0]}`;
+
+  function selectNeighborhood(code: string) {
     setSelectedCode(code);
     setRouteState({ status: "idle" });
   }
@@ -230,105 +172,120 @@ export default function TydeCommandCenter() {
   return (
     <main className="ops-app">
       <header className="ops-header">
-        <div className="brand-lockup" aria-label="Tyde Comando Epidemiológico">
+        <div className="brand-lockup" aria-label="Tyde Comando Territorial">
           <span className="brand-symbol"><Activity size={19} /></span>
-          <span><strong>TYDE</strong><small>Comando epidemiológico</small></span>
+          <span><strong>TYDE</strong><small>Comando territorial</small></span>
         </div>
 
         <div className="header-location">
           <MapPin size={15} />
-          <span><small>Território monitorado</small><strong>Pernambuco</strong></span>
+          <span><small>Território monitorado</small><strong>Recife · PE</strong></span>
         </div>
 
-        <div className="data-badge" title="Dados municipais do InfoDengue e totais estaduais da SES-PE">
+        <div className="data-badge" title="Limites oficiais da Prefeitura do Recife e indicador municipal do InfoDengue">
+          <span className="live-dot" aria-hidden="true" />
           <Database size={14} />
-          <span><strong>Dados reais</strong><small>SE {snapshot.meta.period.weekEnd}/2026</small></span>
+          <span><strong>Malha oficial</strong><small>94 bairros · 6 RPAs</small></span>
         </div>
       </header>
 
-      <section className="state-strip" aria-label={`Resumo estadual de ${diseaseLabels[disease]}`}>
-        <div><span>Casos prováveis</span><strong>{formatInteger(stateTotal.probable)}</strong></div>
-        <div><span>Confirmados</span><strong>{formatInteger(stateTotal.confirmed)}</strong></div>
-        <div><span>Incidência / 100 mil</span><strong>{formatDecimal(stateTotal.incidence100k)}</strong></div>
-        <a href={snapshot.meta.sources.stateTotals.url} target="_blank" rel="noreferrer">
-          SES-PE · 06 jul 2026 <ArrowUpRight size={12} />
+      <section className="state-strip" aria-label={`Resumo municipal de ${diseaseLabels[disease]}`}>
+        <div><span>Notificações no ano</span><strong>{formatInteger(selectedRecord?.accumulatedNotifications)}</strong></div>
+        <div><span>Incidência municipal</span><strong>{formatDecimal(selectedRecord?.incidence100k)}</strong><small>/100 mil</small></div>
+        <div><span>Estimativa semanal</span><strong>{formatInteger(selectedRecord?.estimatedCasesWeek)}</strong></div>
+        <a href={snapshot.meta.sources.municipalityAlerts.url} target="_blank" rel="noreferrer">
+          Recife · SE {selectedRecord?.week ?? snapshot.meta.period.weekEnd}/{snapshot.meta.period.year} <ArrowUpRight size={12} />
         </a>
       </section>
 
       <div className="ops-workspace">
-        <aside className="signals-panel" aria-label="Lista de prioridades">
+        <aside className="signals-panel" aria-label="Navegação pelos bairros do Recife">
           <div className="panel-heading">
-            <div><span className="eyebrow">Vigilância</span><h1>Prioridades</h1></div>
+            <div><span className="eyebrow">Território</span><h1>Bairros do Recife</h1></div>
             <Radar size={18} />
           </div>
 
-          <div className="disease-switch" role="group" aria-label="Doença exibida no mapa">
+          <div className="disease-switch" role="group" aria-label="Indicador municipal exibido">
             {diseaseOptions.map((option) => (
               <button key={option.id} type="button" className={disease === option.id ? "active" : ""} onClick={() => selectDisease(option.id)} aria-pressed={disease === option.id}>
                 {option.label}
               </button>
             ))}
           </div>
+          <p className="scale-note">Indicador epidemiológico em escala municipal</p>
 
-          <div className="priority-counts" aria-label="Municípios por prioridade">
-            <span className="count-critical"><strong>{priorityCounts.critical}</strong>Críticas</span>
-            <span className="count-moderate"><strong>{priorityCounts.moderate}</strong>Moderadas</span>
-            <span className="count-light"><strong>{priorityCounts.light}</strong>Leves</span>
-          </div>
-
-          <label className="municipality-search">
-            <Search size={14} />
-            <span className="sr-only">Buscar município</span>
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar município" />
-          </label>
-
-          <div className="municipality-list">
-            <div className="list-columns"><span>Município</span><span>Incidência</span></div>
-            {visibleMunicipalities.map(({ municipality, record, priority }) => (
-              <button key={municipality.code} type="button" className={selectedCode === municipality.code ? "active" : ""} onClick={() => selectMunicipality(municipality.code)}>
-                <i className={`region-swatch swatch-${priority}`} />
-                <span><strong>{municipality.name}</strong></span>
-                <b>{formatDecimal(record?.incidence100k)}</b>
+          <div className="rpa-filter" role="group" aria-label="Filtrar bairros por RPA">
+            <button type="button" className={activeRpa === null ? "active" : ""} onClick={() => setActiveRpa(null)} aria-pressed={activeRpa === null}>
+              Todas <strong>{neighborhoods.length}</strong>
+            </button>
+            {rpaOptions.map((rpa) => (
+              <button key={rpa} type="button" className={activeRpa === rpa ? "active" : ""} onClick={() => setActiveRpa((current) => current === rpa ? null : rpa)} aria-pressed={activeRpa === rpa}>
+                RPA {rpa} <strong>{rpaCounts[rpa]}</strong>
               </button>
             ))}
-            {visibleMunicipalities.length === 0 && <p className="empty-list">Nenhum município encontrado.</p>}
+          </div>
+
+          <label className="neighborhood-search">
+            <Search size={14} />
+            <span className="sr-only">Buscar bairro</span>
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar entre os 94 bairros" />
+          </label>
+
+          <div className="neighborhood-list">
+            <div className="list-columns"><span>Bairro</span><span>Região</span></div>
+            {visibleNeighborhoods.map((feature) => {
+              const neighborhood = feature.properties;
+              return (
+                <button key={neighborhood.code} type="button" className={selectedCode === neighborhood.code ? "active" : ""} onClick={() => selectNeighborhood(neighborhood.code)}>
+                  <i className={`region-swatch swatch-rpa-${neighborhood.rpa}`} />
+                  <span><strong>{neighborhood.name}</strong><small>Microrregião {neighborhood.microregion}</small></span>
+                  <b>RPA {neighborhood.rpa}</b>
+                </button>
+              );
+            })}
+            {visibleNeighborhoods.length === 0 && <p className="empty-list">Nenhum bairro encontrado neste filtro.</p>}
           </div>
         </aside>
 
         <section className="map-shell" aria-labelledby="map-heading">
           <header className="map-shell-header">
-            <div><span className="eyebrow">Mapa de alerta</span><h2 id="map-heading">{diseaseLabels[disease]}</h2></div>
-            <div className="map-data-date"><Clock3 size={13} /> Modelo {formatModelDate(snapshot.meta.modelVersion)}</div>
+            <div><span className="eyebrow">Malha oficial</span><h2 id="map-heading">Recife · 94 bairros</h2></div>
+            <div className="map-data-date"><Clock3 size={13} /> Atualizada em 02 mar 2026</div>
           </header>
           <InteractiveMap
-            collection={collection}
-            selectedCode={selectedCode}
+            collection={geography}
+            selectedCode={selectedNeighborhood.code}
+            highlightedRpa={activeRpa}
             routeRequest={routeRequest}
             routeMode={routeMode}
-            onSelect={selectMunicipality}
+            onSelect={selectNeighborhood}
             onRouteState={setRouteState}
           />
         </section>
 
-        <aside className="context-panel" aria-label="Detalhes do município selecionado">
-          <section className="selected-region">
+        <aside className="context-panel" aria-label="Detalhes do bairro selecionado">
+          <section key={selectedNeighborhood.code} className="selected-region selected-region-animated">
             <div className="selected-topline">
-              <span>Município selecionado</span>
-              <span className={`priority-chip chip-${selectedPriority}`}>{priorityMeta[selectedPriority].label}</span>
+              <span>Bairro selecionado</span>
+              <span className={`rpa-chip rpa-chip-${selectedNeighborhood.rpa}`}>RPA {selectedNeighborhood.rpa}</span>
             </div>
-            <h2>{selectedMunicipality.name}</h2>
-            <p>Nível InfoDengue: {selectedRecord?.alertLevel ? alertLevelLabels[selectedRecord.alertLevel] : "sem dado"}</p>
+            <h2>{selectedNeighborhood.name}</h2>
+            <p>Microrregião {selectedNeighborhood.microregion} · código {selectedNeighborhood.code}</p>
           </section>
 
-          <section className="region-metrics" aria-label={`Indicadores de ${selectedMunicipality.name}`}>
-            <div><span>Notificações no ano</span><strong>{formatInteger(selectedRecord?.accumulatedNotifications)}</strong></div>
-            <div><span>Incidência atual</span><strong>{formatDecimal(selectedRecord?.incidence100k)}</strong><small>/100 mil</small></div>
-            <div><span>Rt estimado</span><strong>{formatDecimal(selectedRecord?.reproductionNumber)}</strong></div>
+          <section className="region-metrics" aria-label={`Dados territoriais de ${selectedNeighborhood.name}`}>
+            <div><span>Área territorial</span><strong>{formatDecimal(selectedNeighborhood.areaKm2, 2)}</strong><small>km²</small></div>
+            <div><span>RPA</span><strong>{selectedNeighborhood.rpa}</strong></div>
+            <div><span>Microrregião</span><strong>{selectedNeighborhood.microregion}</strong></div>
           </section>
 
-          <section className={`recommended-action action-${selectedPriority}`}>
+          <section className={`municipal-reading reading-${selectedAlert}`}>
             <span><Info size={15} /></span>
-            <div><small>Ação recomendada</small><strong>{priorityMeta[selectedPriority].action}</strong></div>
+            <div>
+              <small>Leitura municipal · {diseaseLabels[disease]}</small>
+              <strong>{alertMeta[selectedAlert].message}</strong>
+              <p>As cores do mapa identificam RPAs, não risco por bairro.</p>
+            </div>
           </section>
 
           <section className="route-section">
@@ -341,11 +298,11 @@ export default function TydeCommandCenter() {
           </section>
 
           <details className="method-details">
-            <summary>Fonte e metodologia</summary>
-            <p>Totais estaduais: SES-PE/Sinan. Cores municipais: nível semanal do InfoDengue/Fiocruz.</p>
+            <summary>Fonte e escala dos dados</summary>
+            <p>Limites, nomes, RPAs e microrregiões: Prefeitura do Recife, Portal de Dados Abertos (ODbL). O indicador epidemiológico é municipal e não foi distribuído artificialmente entre bairros.</p>
             <div>
+              <a href="https://dados.recife.pe.gov.br/pt_BR/dataset/area-urbana/resource/5c67ce14-1799-40c4-a37c-9daa04d1761c" target="_blank" rel="noreferrer">Dados Recife <ArrowUpRight size={11} /></a>
               <a href={snapshot.meta.sources.municipalityAlerts.url} target="_blank" rel="noreferrer">InfoDengue <ArrowUpRight size={11} /></a>
-              <a href={snapshot.meta.sources.geography.url} target="_blank" rel="noreferrer">IBGE <ArrowUpRight size={11} /></a>
             </div>
           </details>
 
@@ -364,6 +321,8 @@ export default function TydeCommandCenter() {
           </section>
         </aside>
       </div>
+
+      <div className="territory-status" aria-hidden="true"><Layers3 size={12} /> 94 limites carregados</div>
     </main>
   );
 }

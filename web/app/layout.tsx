@@ -10,25 +10,25 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(origin),
-    title: "Tyde Comando — Vigilância epidemiológica de Pernambuco",
-    description: "Dados epidemiológicos reais, mapa municipal interativo e rotas operacionais para equipes de saúde e resgate em Pernambuco.",
+    title: "Tyde Comando — Mapa dos 94 bairros do Recife",
+    description: "Mapa territorial do Recife com limites oficiais dos 94 bairros, seis RPAs, busca, navegação e rotas operacionais.",
     applicationName: "Tyde",
     icons: {
       icon: "/favicon.svg",
       shortcut: "/favicon.svg",
     },
     openGraph: {
-      title: "Tyde Comando — Pernambuco em vigilância",
-      description: "Dados reais, prioridades municipais e rotas operacionais em uma única visão.",
+      title: "Tyde Comando — Recife em detalhe",
+      description: "Os 94 bairros e as seis RPAs do Recife em uma experiência territorial interativa.",
       type: "website",
       locale: "pt_BR",
-      images: [{ url: `${origin}/og.png`, width: 1536, height: 1024, alt: "Tyde Comando — inteligência epidemiológica de Pernambuco" }],
+      images: [{ url: `${origin}/og-recife.png`, width: 1536, height: 1024, alt: "Tyde Comando — mapa territorial dos 94 bairros do Recife" }],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Tyde Comando — Pernambuco em vigilância",
-      description: "Dados reais, prioridades municipais e rotas operacionais em uma única visão.",
-      images: [`${origin}/og.png`],
+      title: "Tyde Comando — Recife em detalhe",
+      description: "Os 94 bairros e as seis RPAs do Recife em uma experiência territorial interativa.",
+      images: [`${origin}/og-recife.png`],
     },
   };
 }
