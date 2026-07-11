@@ -4,6 +4,7 @@ import {
   Activity,
   Ambulance,
   ArrowUpRight,
+  Bot,
   Clock3,
   Database,
   Flame,
@@ -16,9 +17,13 @@ import {
   Navigation,
   Radar,
   Search,
+  Send,
   ShieldAlert,
+  Sparkles,
+  TriangleAlert,
+  X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
 import InteractiveMap, {
   featureCenter,
   type NeighborhoodCollection,
@@ -29,6 +34,12 @@ import RecifeGeometry from "./recife-neighborhoods.json";
 
 type DiseaseId = "dengue" | "chikungunya";
 type AlertStatus = "critical" | "moderate" | "light" | "nodata";
+
+type ChatMessage = {
+  id: number;
+  role: "assistant" | "user";
+  content: string;
+};
 
 type DiseaseRecord = {
   week: number;
@@ -118,6 +129,15 @@ export default function TydeCommandCenter() {
   const [routeRequest, setRouteRequest] = useState(0);
   const [routeMode, setRouteMode] = useState<"geolocation" | "map">("geolocation");
   const [routeState, setRouteState] = useState<RouteState>({ status: "idle" });
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [chatInput, setChatInput] = useState("");
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
+    {
+      id: 1,
+      role: "assistant",
+      content: "Posso preparar um resumo territorial do bairro selecionado ou orientar sobre como agir em uma emergência.",
+    },
+  ]);
 
   const neighborhoods = useMemo(
     () => [...geography.features].sort((left, right) => left.properties.name.localeCompare(right.properties.name, "pt-BR")),
@@ -167,6 +187,27 @@ export default function TydeCommandCenter() {
     if (routeState.status === "success") return `${formatDecimal(routeState.distanceKm)} km · ${formatInteger(routeState.durationMinutes)} min`;
     if (routeState.status === "error") return routeState.message;
     return null;
+  }
+
+  function submitChatMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const message = chatInput.trim();
+    if (!message) return;
+
+    setChatMessages((current) => [
+      ...current,
+      { id: Date.now(), role: "user", content: message },
+      {
+        id: Date.now() + 1,
+        role: "assistant",
+        content: "A conexão com a IA será adicionada na próxima etapa. Sua pergunta e o contexto territorial já estão prontos para serem enviados.",
+      },
+    ]);
+    setChatInput("");
+  }
+
+  function selectChatPrompt(prompt: string) {
+    setChatInput(prompt);
   }
 
   return (
@@ -323,6 +364,69 @@ export default function TydeCommandCenter() {
       </div>
 
       <div className="territory-status" aria-hidden="true"><Layers3 size={12} /> 94 limites carregados</div>
+
+      <button
+        type="button"
+        className={`ai-chat-trigger ${isChatOpen ? "is-open" : ""}`}
+        onClick={() => setIsChatOpen((current) => !current)}
+        aria-expanded={isChatOpen}
+        aria-controls="ai-chat-panel"
+      >
+        {isChatOpen ? <X size={19} /> : <Sparkles size={19} />}
+        <span>{isChatOpen ? "Fechar" : "Pergunte à IA"}</span>
+      </button>
+
+      {isChatOpen && (
+        <aside id="ai-chat-panel" className="ai-chat-panel" aria-label="Assistente de inteligência territorial">
+          <header className="ai-chat-header">
+            <span className="ai-chat-avatar"><Bot size={18} /></span>
+            <div>
+              <strong>Assistente TYDE</strong>
+              <small><i /> Contexto: {selectedNeighborhood.name}</small>
+            </div>
+            <button type="button" onClick={() => setIsChatOpen(false)} aria-label="Fechar assistente"><X size={17} /></button>
+          </header>
+
+          <div className="ai-chat-context">
+            <MapPin size={13} />
+            <span><strong>{selectedNeighborhood.name}</strong> · RPA {selectedNeighborhood.rpa} · Microrregião {selectedNeighborhood.microregion}</span>
+          </div>
+
+          <div className="ai-chat-messages" aria-live="polite">
+            {chatMessages.map((message) => (
+              <div key={message.id} className={`chat-message chat-message-${message.role}`}>
+                {message.role === "assistant" && <Bot size={14} />}
+                <p>{message.content}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="ai-chat-prompts" aria-label="Perguntas sugeridas">
+            <button type="button" onClick={() => selectChatPrompt(`Resuma a situação do bairro ${selectedNeighborhood.name}, incluindo riscos, alertas, rotas, ações comunitárias e próximos passos.`)}>
+              <Sparkles size={14} />
+              <span><strong>Resumo do bairro</strong><small>Riscos, alertas, rotas e ações locais</small></span>
+            </button>
+            <button type="button" onClick={() => selectChatPrompt("O que devo fazer em uma situação de emergência?")}>
+              <TriangleAlert size={14} />
+              <span><strong>Orientação de emergência</strong><small>Passos imediatos e canais de resposta</small></span>
+            </button>
+          </div>
+
+          <form className="ai-chat-form" onSubmit={submitChatMessage}>
+            <label>
+              <span className="sr-only">Mensagem para o assistente</span>
+              <textarea
+                value={chatInput}
+                onChange={(event) => setChatInput(event.target.value)}
+                placeholder={`Pergunte sobre ${selectedNeighborhood.name}`}
+                rows={2}
+              />
+            </label>
+            <button type="submit" disabled={!chatInput.trim()} aria-label="Enviar mensagem"><Send size={16} /></button>
+          </form>
+          <p className="ai-chat-disclaimer">Em risco imediato, ligue 192, 193 ou 199. A IA não substitui os órgãos de emergência.</p>
+        </aside>
+      )}
     </main>
   );
 }
