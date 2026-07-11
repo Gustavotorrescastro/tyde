@@ -1,0 +1,12 @@
+{
+  "name": "tyde",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Inteligência climática, sanitária e comunitária para prevenção urbana.",
+  "scripts": {
+    "setup": "npm --prefix web install",
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "test": "npm --prefix web test"
+  }
+}
