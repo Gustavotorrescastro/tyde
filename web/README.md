@@ -13,7 +13,7 @@ npm run lint
 npm test
 ```
 
-`data:territory` baixa, normaliza e valida a malha oficial dos bairros. `data:sync` atualiza essa malha e, em seguida, a fotografia epidemiológica usada pela aplicação.
+`data:territory` baixa, normaliza e valida a malha oficial dos bairros. `data:sync` é o atalho do escopo territorial e atualiza somente essa malha. A fotografia epidemiológica tem o comando separado `data:epidemiology` e não é consultada pelo fluxo territorial.
 
 ## Experiência
 

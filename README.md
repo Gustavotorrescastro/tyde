@@ -25,11 +25,13 @@ npm run setup
 npm run dev
 ```
 
-Para sincronizar a malha territorial e os dados epidemiológicos:
+Para sincronizar somente a malha territorial usada neste escopo:
 
 ```bash
 npm --prefix web run data:sync
 ```
+
+A atualização epidemiológica permanece disponível separadamente em `npm --prefix web run data:epidemiology` e não é acionada pelo fluxo territorial.
 
 Para validar a versão de produção:
 

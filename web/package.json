@@ -14,7 +14,8 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "data:territory": "node scripts/sync-recife-neighborhoods.mjs",
-    "data:sync": "npm run data:territory && node scripts/sync-epidemiology.mjs"
+    "data:sync": "npm run data:territory",
+    "data:epidemiology": "node scripts/sync-epidemiology.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
@@ -26,6 +27,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.37.1",
+    "@cloudflare/workers-types": "^4.20260702.1",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",

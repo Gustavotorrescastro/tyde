@@ -101,11 +101,14 @@ test("mantem a malha oficial completa e valida dos 94 bairros", async () => {
 });
 
 test("mantem mapa navegavel, selecao por bairro e roteamento funcional", async () => {
-  const [page, mapComponent, packageJson] = await Promise.all([
+  const [page, mapComponent, globalStyles, packageJson] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/InteractiveMap.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
   ]);
+
+  const packageConfig = JSON.parse(packageJson);
 
   assert.match(page, /recife-neighborhoods\.json/);
   assert.match(page, /Bairros do Recife/);
@@ -118,6 +121,10 @@ test("mantem mapa navegavel, selecao por bairro e roteamento funcional", async (
   assert.match(mapComponent, /const recifeMaxBounds/);
   assert.match(mapComponent, /maxBounds:\s*recifeMaxBounds/);
   assert.match(mapComponent, /fitBounds\(recifeBounds/);
+  assert.match(globalStyles, /@keyframes radar-rotate/);
+  assert.match(globalStyles, /prefers-reduced-motion:\s*reduce/);
+  assert.equal(packageConfig.scripts["data:sync"], "npm run data:territory");
+  assert.equal(packageConfig.scripts["data:epidemiology"], "node scripts/sync-epidemiology.mjs");
 
   for (const layerId of [
     "neighborhood-fill",
@@ -138,5 +145,5 @@ test("mantem mapa navegavel, selecao por bairro e roteamento funcional", async (
   assert.doesNotMatch(territorialCode, /Buscar município|Município selecionado|Lista de prioridades/i);
   assert.doesNotMatch(territorialCode, /Pernambuco/i);
 
-  await access(new URL("../public/og.png", import.meta.url));
+  await access(new URL("../public/og-recife.png", import.meta.url));
 });
