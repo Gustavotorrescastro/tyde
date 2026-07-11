@@ -10,24 +10,24 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(origin),
-    title: "Tyde Comando — Mapa dos 94 bairros do Recife",
-    description: "Mapa territorial do Recife com limites oficiais dos 94 bairros, seis RPAs, busca, navegação e rotas operacionais.",
+    title: "TYDE — Rede Bairros Autocuidadores do Recife",
+    description: "Monitoramento territorial de sensores de lixo, esgoto e nível da água conectado ao Semáforo de Saúde Única nos bairros do Recife.",
     applicationName: "Tyde",
     icons: {
       icon: "/favicon.svg",
       shortcut: "/favicon.svg",
     },
     openGraph: {
-      title: "Tyde Comando — Recife em detalhe",
-      description: "Os 94 bairros e as seis RPAs do Recife em uma experiência territorial interativa.",
+      title: "TYDE — Rede Bairros Autocuidadores",
+      description: "Sensores hiperlocais e dados públicos unidos para antecipar riscos de arboviroses, leptospirose e doenças diarreicas no Recife.",
       type: "website",
       locale: "pt_BR",
-      images: [{ url: `${origin}/og-recife.png`, width: 1536, height: 1024, alt: "Tyde Comando — mapa territorial dos 94 bairros do Recife" }],
+      images: [{ url: `${origin}/og-recife.png`, width: 1536, height: 1024, alt: "TYDE — Rede Bairros Autocuidadores do Recife" }],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Tyde Comando — Recife em detalhe",
-      description: "Os 94 bairros e as seis RPAs do Recife em uma experiência territorial interativa.",
+      title: "TYDE — Rede Bairros Autocuidadores",
+      description: "Sensores hiperlocais e dados públicos unidos no Semáforo de Saúde Única dos bairros do Recife.",
       images: [`${origin}/og-recife.png`],
     },
   };

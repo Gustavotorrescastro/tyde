@@ -2,7 +2,7 @@
   "name": "tyde-civic-intelligence",
   "version": "0.1.0",
   "private": true,
-  "description": "Mapa territorial dos 94 bairros e das seis RPAs do Recife para equipes de operacao e vigilancia.",
+  "description": "Rede territorial de sensores e Semaforo de Saude Unica para os bairros do Recife.",
   "engines": {
     "node": ">=22.13.0"
   },

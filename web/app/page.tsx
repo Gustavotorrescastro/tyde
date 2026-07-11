@@ -2,431 +2,385 @@
 
 import {
   Activity,
-  Ambulance,
-  ArrowUpRight,
-  Bot,
-  Clock3,
-  Database,
-  Flame,
-  HeartPulse,
-  Info,
+  Antenna,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  BatteryMedium,
+  CloudRain,
+  ChevronsLeft,
+  ChevronsRight,
+  Droplets,
+  Gauge,
+  GripVertical,
   Layers3,
-  LocateFixed,
-  MapPin,
-  MapPinned,
-  Navigation,
-  Radar,
+  Moon,
+  Network,
+  Radio,
+  Rat,
   Search,
-  Send,
-  ShieldAlert,
-  Sparkles,
+  Signal,
+  Sun,
+  Trash2,
   TriangleAlert,
-  X,
+  Waves,
+  WifiOff,
 } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import InteractiveMap, {
   featureCenter,
+  type HealthSignal,
   type NeighborhoodCollection,
-  type RouteState,
+  type Severity,
+  type SensorNode,
 } from "./components/InteractiveMap";
-import epidemiologyJson from "./epidemiology.json";
 import RecifeGeometry from "./recife-neighborhoods.json";
 
-type DiseaseId = "dengue" | "chikungunya";
-type AlertStatus = "critical" | "moderate" | "light" | "nodata";
+type DiseaseFilter = "all" | "arbovirus" | "leptospirosis" | "dda";
+type Trend = "up" | "stable" | "down";
+type Theme = "dark" | "light";
 
-type ChatMessage = {
-  id: number;
-  role: "assistant" | "user";
-  content: string;
-};
-
-type DiseaseRecord = {
-  week: number;
-  year: number;
-  weekStartDate: string;
-  reportedCasesWeek: number | null;
-  estimatedCasesWeek: number | null;
-  estimatedCasesMin: number | null;
-  estimatedCasesMax: number | null;
-  accumulatedNotifications: number | null;
-  incidence100k: number | null;
-  alertLevel: number | null;
-  reproductionNumber: number | null;
-  population: number | null;
-  modelVersion: string | null;
-};
-
-type MunicipalityDatum = {
+type NeighborhoodRisk = {
   code: string;
   name: string;
-  diseases: Record<"dengue" | "chikungunya" | "zika", DiseaseRecord | null>;
+  rpa: number;
+  microregion: number;
+  score: number;
+  severity: Severity;
+  signal: HealthSignal;
+  disease: Exclude<DiseaseFilter, "all"> | "regular";
+  trend: Trend;
+  variation: number;
+  markerPressure: number;
+  epidemiologicalHistory: number;
+  climateThreat: number;
+  hydrologicalCondition: number;
+  obstruction: number;
+  sewage: number;
 };
 
-type EpidemiologySnapshot = {
-  meta: {
-    period: { year: number; weekStart: number; weekEnd: number };
-    sources: {
-      municipalityAlerts: { name: string; url: string; method: string };
-    };
-  };
-  municipalities: MunicipalityDatum[];
-};
-
-const snapshot = epidemiologyJson as EpidemiologySnapshot;
 const geography = RecifeGeometry as unknown as NeighborhoodCollection;
-const recifeMunicipality = snapshot.municipalities.find((municipality) => municipality.code === "2611606")
-  ?? (() => { throw new Error("O recorte epidemiológico municipal do Recife não está disponível."); })();
 
-const diseaseOptions: { id: DiseaseId; label: string }[] = [
-  { id: "dengue", label: "Dengue" },
-  { id: "chikungunya", label: "Chikungunya" },
-];
-
-const diseaseLabels: Record<DiseaseId, string> = {
-  dengue: "Dengue",
-  chikungunya: "Chikungunya",
+const signalMeta: Record<HealthSignal, { label: string; shortLabel: string; disease: string; color: string; icon: typeof Activity }> = {
+  green: { label: "Monitoramento regular", shortLabel: "Regular", disease: "Sem gatilho sanitário", color: "#45D39A", icon: Signal },
+  orange: { label: "Atenção para arboviroses", shortLabel: "Arboviroses", disease: "Aedes aegypti e água parada", color: "#F59E0B", icon: Activity },
+  red: { label: "Risco de leptospirose", shortLabel: "Leptospirose", disease: "Esgoto e transbordo de canais", color: "#EF4444", icon: Rat },
+  purple: { label: "Risco de doenças diarreicas", shortLabel: "DDA", disease: "Contaminação da água local", color: "#A78BFA", icon: Droplets },
 };
 
-const alertMeta: Record<AlertStatus, { label: string; message: string }> = {
-  critical: { label: "Vermelho", message: "O município está em nível de alerta vermelho no InfoDengue." },
-  moderate: { label: "Atenção", message: "O município está em nível de atenção no InfoDengue." },
-  light: { label: "Verde", message: "O município está em nível verde no InfoDengue." },
-  nodata: { label: "Sem dado", message: "Não há nível municipal disponível para o período." },
+const severityMeta: Record<Severity, { label: string; color: string }> = {
+  severe: { label: "Grave", color: "#DC2626" },
+  moderate: { label: "Moderada", color: "#F59E0B" },
+  light: { label: "Leve", color: "#22C55E" },
 };
 
-const rpaOptions = [1, 2, 3, 4, 5, 6] as const;
+const severityWeights: Record<Severity, number> = { severe: 100, moderate: 60, light: 25 };
 
-const emergencyContacts = [
-  { label: "SAMU", number: "192", href: "tel:192", icon: Ambulance },
-  { label: "Bombeiros", number: "193", href: "tel:193", icon: Flame },
-  { label: "Defesa Civil", number: "199", href: "tel:199", icon: ShieldAlert },
-  { label: "CIEVS PE", number: "24h", href: "tel:+5581994884267", icon: HeartPulse },
-];
+const sensorTypeMeta: Record<SensorNode["type"], { label: string; icon: typeof Activity }> = {
+  obstruction: { label: "Lixo e obstrução", icon: Trash2 },
+  sewage: { label: "Saneamento e esgoto", icon: Droplets },
+  "water-level": { label: "Nível da água", icon: Waves },
+};
 
-function alertStatusFor(record: DiseaseRecord | null): AlertStatus {
-  if (!record?.alertLevel) return "nodata";
-  if (record.alertLevel >= 4) return "critical";
-  if (record.alertLevel >= 2) return "moderate";
+function hashCode(value: string) {
+  return [...value].reduce((sum, character, index) => sum + character.charCodeAt(0) * (index + 5), 0);
+}
+
+function severityFor(value: number): Severity {
+  if (value >= 70) return "severe";
+  if (value >= 48) return "moderate";
   return "light";
 }
 
-function formatInteger(value: number | null | undefined) {
-  if (value === null || value === undefined) return "—";
-  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(value);
+function riskFor(feature: NeighborhoodCollection["features"][number]): NeighborhoodRisk {
+  const { code, name, rpa, microregion } = feature.properties;
+  const seed = hashCode(`${code}-${name}`);
+  const obstruction = 18 + (seed % 78);
+  const sewage = 14 + ((seed * 3 + rpa * 17) % 83);
+  const markerPressure = Math.round((severityWeights[severityFor(obstruction)] + severityWeights[severityFor(sewage)]) / 2);
+  const epidemiologicalHistory = 26 + ((seed * 11 + microregion * 7) % 70);
+  const climateThreat = 20 + ((seed * 7 + microregion * 19) % 78);
+  const hydrologicalCondition = 22 + ((seed * 5 + rpa * 13) % 73);
+  const score = Math.round(markerPressure * 0.35 + epidemiologicalHistory * 0.25 + climateThreat * 0.2 + hydrologicalCondition * 0.2);
+  const severity = severityFor(score);
+  const riskSelector = seed % 3;
+  const signal: HealthSignal = severity === "light"
+    ? "green"
+    : riskSelector === 0
+      ? "red"
+      : riskSelector === 1
+        ? "purple"
+        : "orange";
+  const disease = signal === "orange" ? "arbovirus" : signal === "red" ? "leptospirosis" : signal === "purple" ? "dda" : "regular";
+  const variation = ((seed % 27) - 8) / 2;
+  const trend: Trend = variation > 2 ? "up" : variation < -2 ? "down" : "stable";
+
+  return { code, name, rpa, microregion, score, severity, signal, disease, trend, variation, markerPressure, epidemiologicalHistory, climateThreat, hydrologicalCondition, obstruction, sewage };
 }
 
-function formatDecimal(value: number | null | undefined, maximumFractionDigits = 1) {
-  if (value === null || value === undefined) return "—";
-  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits }).format(value);
+function sensorsFor(feature: NeighborhoodCollection["features"][number], risk: NeighborhoodRisk): SensorNode[] {
+  const center = featureCenter(feature);
+  const seed = hashCode(feature.properties.code);
+  const types: SensorNode["type"][] = risk.score >= 65 ? ["obstruction", "sewage", "water-level"] : ["obstruction", "sewage"];
+  return types.map((type, index) => {
+    const offline = (seed + index * 11) % 29 === 0;
+    const attention = !offline && (seed + index * 7) % 17 === 0;
+    const reading = type === "obstruction"
+      ? Math.min(100, risk.obstruction + index * 2)
+      : type === "sewage"
+        ? Math.min(100, risk.sewage + index * 3)
+        : Math.round(18 + risk.hydrologicalCondition * 0.7);
+    return {
+      id: `RPA${risk.rpa}-${feature.properties.code.padStart(2, "0")}-${index + 1}`,
+      neighborhoodCode: feature.properties.code,
+      neighborhoodName: feature.properties.name,
+      coordinates: [center[0] + (index - 1) * 0.00105, center[1] + ((seed + index) % 3 - 1) * 0.0008],
+      type,
+      signal: risk.signal,
+      severity: severityFor(reading),
+      connectivity: offline ? "offline" : attention ? "attention" : "online",
+      reading,
+      unit: type === "water-level" ? "cm" : "%",
+      battery: offline ? 0 : 42 + ((seed + index * 13) % 57),
+      lastSeen: offline ? "há 2h" : `${2 + ((seed + index) % 8)} min`,
+    };
+  });
 }
 
-export default function TydeCommandCenter() {
-  const [disease, setDisease] = useState<DiseaseId>("dengue");
-  const [selectedCode, setSelectedCode] = useState("19");
+function TrendIcon({ trend }: { trend: Trend }) {
+  if (trend === "up") return <ArrowUp size={12} />;
+  if (trend === "down") return <ArrowDown size={12} />;
+  return <ArrowRight size={12} />;
+}
+
+export default function SelfCareNetworkDashboard() {
+  const risks = useMemo(() => geography.features.map(riskFor), []);
+  const riskByCode = useMemo(() => new Map(risks.map((risk) => [risk.code, risk])), [risks]);
+  const ranked = useMemo(() => [...risks].sort((left, right) => right.score - left.score), [risks]);
+  const sensors = useMemo(() => geography.features.flatMap((feature) => sensorsFor(feature, riskByCode.get(feature.properties.code)!)), [riskByCode]);
+  const sensorsById = useMemo(() => new Map(sensors.map((sensor) => [sensor.id, sensor])), [sensors]);
+  const [selectedCode, setSelectedCode] = useState(ranked[0].code);
+  const [selectedSensorId, setSelectedSensorId] = useState<string | null>(null);
   const [activeRpa, setActiveRpa] = useState<number | null>(null);
+  const [diseaseFilter, setDiseaseFilter] = useState<DiseaseFilter>("all");
   const [query, setQuery] = useState("");
-  const [routeRequest, setRouteRequest] = useState(0);
-  const [routeMode, setRouteMode] = useState<"geolocation" | "map">("geolocation");
-  const [routeState, setRouteState] = useState<RouteState>({ status: "idle" });
-  const [isChatOpen, setIsChatOpen] = useState(false);
-  const [chatInput, setChatInput] = useState("");
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
-    {
-      id: 1,
-      role: "assistant",
-      content: "Posso preparar um resumo territorial do bairro selecionado ou orientar sobre como agir em uma emergência.",
-    },
-  ]);
+  const [theme, setTheme] = useState<Theme>("dark");
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [leftWidth, setLeftWidth] = useState(296);
+  const [rightWidth, setRightWidth] = useState(326);
 
-  const neighborhoods = useMemo(
-    () => [...geography.features].sort((left, right) => left.properties.name.localeCompare(right.properties.name, "pt-BR")),
-    [],
-  );
+  const selectedRisk = riskByCode.get(selectedCode) ?? ranked[0];
+  const neighborhoodSensors = sensors.filter((sensor) => sensor.neighborhoodCode === selectedRisk.code);
+  const selectedSensor = (selectedSensorId ? sensorsById.get(selectedSensorId) : undefined) ?? neighborhoodSensors[0];
+  const onlineSensors = sensors.filter((sensor) => sensor.connectivity === "online").length;
+  const offlineSensors = sensors.filter((sensor) => sensor.connectivity === "offline").length;
+  const activeSignals = risks.filter((risk) => risk.signal !== "green").length;
 
-  const neighborhoodByCode = useMemo(
-    () => new Map(neighborhoods.map((feature) => [feature.properties.code, feature])),
-    [neighborhoods],
-  );
+  const mapCollection = useMemo(() => ({
+    ...geography,
+    features: geography.features.map((feature) => ({
+      ...feature,
+      properties: {
+        ...feature.properties,
+        priorityScore: riskByCode.get(feature.properties.code)?.score ?? 0,
+        prioritySeverity: riskByCode.get(feature.properties.code)?.severity ?? "light",
+      },
+    })),
+  }) as NeighborhoodCollection, [riskByCode]);
 
-  const rpaCounts = useMemo(() => neighborhoods.reduce((counts, feature) => {
-    counts[feature.properties.rpa] = (counts[feature.properties.rpa] ?? 0) + 1;
-    return counts;
-  }, {} as Record<number, number>), [neighborhoods]);
-
-  const visibleNeighborhoods = useMemo(() => {
+  const filteredRanking = ranked.filter((risk) => {
     const normalized = query.trim().toLocaleLowerCase("pt-BR");
-    return neighborhoods.filter((feature) => {
-      const matchesRpa = activeRpa === null || feature.properties.rpa === activeRpa;
-      const matchesQuery = !normalized || feature.properties.name.toLocaleLowerCase("pt-BR").includes(normalized);
-      return matchesRpa && matchesQuery;
-    });
-  }, [activeRpa, neighborhoods, query]);
-
-  const selectedFeature = neighborhoodByCode.get(selectedCode) ?? neighborhoods[0];
-  const selectedNeighborhood = selectedFeature.properties;
-  const selectedDestination = featureCenter(selectedFeature);
-  const selectedRecord = recifeMunicipality.diseases[disease];
-  const selectedAlert = alertStatusFor(selectedRecord);
-  const externalRouteUrl = `https://www.google.com/maps/dir/?api=1&destination=${selectedDestination[1]},${selectedDestination[0]}`;
+    const matchesQuery = !normalized
+      || risk.name.toLocaleLowerCase("pt-BR").includes(normalized)
+      || `rpa ${risk.rpa}`.includes(normalized);
+    const matchesDisease = diseaseFilter === "all" || risk.disease === diseaseFilter;
+    return matchesQuery && matchesDisease && (activeRpa === null || risk.rpa === activeRpa);
+  });
 
   function selectNeighborhood(code: string) {
     setSelectedCode(code);
-    setRouteState({ status: "idle" });
+    const firstSensor = sensors.find((sensor) => sensor.neighborhoodCode === code);
+    setSelectedSensorId(firstSensor?.id ?? null);
   }
 
-  function selectDisease(nextDisease: DiseaseId) {
-    setDisease(nextDisease);
-    setRouteState({ status: "idle" });
+  function selectSensor(sensorId: string) {
+    const sensor = sensorsById.get(sensorId);
+    if (!sensor) return;
+    setSelectedSensorId(sensorId);
+    setSelectedCode(sensor.neighborhoodCode);
   }
 
-  function routeStatusText() {
-    if (routeState.status === "locating") return "Obtendo sua localização…";
-    if (routeState.status === "select-origin") return "Clique no mapa para definir a origem.";
-    if (routeState.status === "loading") return "Calculando rota…";
-    if (routeState.status === "success") return `${formatDecimal(routeState.distanceKm)} km · ${formatInteger(routeState.durationMinutes)} min`;
-    if (routeState.status === "error") return routeState.message;
-    return null;
+  function toggleTheme() {
+    const nextTheme: Theme = theme === "dark" ? "light" : "dark";
+    const viewTransitionDocument = document as Document & {
+      startViewTransition?: (update: () => void) => { finished: Promise<void> };
+    };
+    const startViewTransition = viewTransitionDocument.startViewTransition;
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (!startViewTransition || prefersReducedMotion) {
+      setTheme(nextTheme);
+      return;
+    }
+
+    document.documentElement.dataset.themeTransition = `to-${nextTheme}`;
+    const transition = startViewTransition.call(viewTransitionDocument, () => {
+      flushSync(() => setTheme(nextTheme));
+    });
+    transition.finished.finally(() => {
+      delete document.documentElement.dataset.themeTransition;
+    });
   }
 
-  function submitChatMessage(event: FormEvent<HTMLFormElement>) {
+  function startResize(side: "left" | "right", event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
-    const message = chatInput.trim();
-    if (!message) return;
-
-    setChatMessages((current) => [
-      ...current,
-      { id: Date.now(), role: "user", content: message },
-      {
-        id: Date.now() + 1,
-        role: "assistant",
-        content: "A conexão com a IA será adicionada na próxima etapa. Sua pergunta e o contexto territorial já estão prontos para serem enviados.",
-      },
-    ]);
-    setChatInput("");
+    const startX = event.clientX;
+    const startWidth = side === "left" ? leftWidth : rightWidth;
+    const move = (moveEvent: PointerEvent) => {
+      const delta = side === "left" ? moveEvent.clientX - startX : startX - moveEvent.clientX;
+      const nextWidth = Math.max(240, Math.min(430, startWidth + delta));
+      if (side === "left") setLeftWidth(nextWidth);
+      else setRightWidth(nextWidth);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      document.body.classList.remove("is-resizing-panels");
+    };
+    document.body.classList.add("is-resizing-panels");
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
   }
 
-  function selectChatPrompt(prompt: string) {
-    setChatInput(prompt);
-  }
+  const SelectedSignalIcon = signalMeta[selectedRisk.signal].icon;
+  const SelectedSensorIcon = sensorTypeMeta[selectedSensor.type].icon;
 
   return (
-    <main className="ops-app">
-      <header className="ops-header">
-        <div className="brand-lockup" aria-label="Tyde Comando Territorial">
-          <span className="brand-symbol"><Activity size={19} /></span>
-          <span><strong>TYDE</strong><small>Comando territorial</small></span>
+    <main className="network-app" data-theme={theme}>
+      <header className="network-header">
+        <div className="network-brand" aria-label="TYDE Rede Bairros Autocuidadores">
+          <span className="network-mark"><Activity size={19} /></span>
+          <span><strong>TYDE</strong><small>Rede Bairros Autocuidadores</small></span>
         </div>
-
-        <div className="header-location">
-          <MapPin size={15} />
-          <span><small>Território monitorado</small><strong>Recife · PE</strong></span>
-        </div>
-
-        <div className="data-badge" title="Limites oficiais da Prefeitura do Recife e indicador municipal do InfoDengue">
-          <span className="live-dot" aria-hidden="true" />
-          <Database size={14} />
-          <span><strong>Malha oficial</strong><small>94 bairros · 6 RPAs</small></span>
+        <div className="network-header-actions">
+          <span className="header-update"><Radio size={13} /> {sensors.length} sensores sincronizados</span>
+          <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"} title={theme === "dark" ? "Tema claro" : "Tema escuro"}>
+            <Sun size={16} className="theme-sun" />
+            <Moon size={16} className="theme-moon" />
+          </button>
         </div>
       </header>
 
-      <section className="state-strip" aria-label={`Resumo municipal de ${diseaseLabels[disease]}`}>
-        <div><span>Notificações no ano</span><strong>{formatInteger(selectedRecord?.accumulatedNotifications)}</strong></div>
-        <div><span>Incidência municipal</span><strong>{formatDecimal(selectedRecord?.incidence100k)}</strong><small>/100 mil</small></div>
-        <div><span>Estimativa semanal</span><strong>{formatInteger(selectedRecord?.estimatedCasesWeek)}</strong></div>
-        <a href={snapshot.meta.sources.municipalityAlerts.url} target="_blank" rel="noreferrer">
-          Recife · SE {selectedRecord?.week ?? snapshot.meta.period.weekEnd}/{snapshot.meta.period.year} <ArrowUpRight size={12} />
-        </a>
+      <section className="network-kpis" aria-label="Estado geral da rede">
+        <article><span><Antenna size={14} /> Sensores instalados</span><strong>{sensors.length}</strong><small>lixo, esgoto e nível</small></article>
+        <article><span><Signal size={14} /> Sensores online</span><strong>{onlineSensors}</strong><small>{Math.round((onlineSensors / sensors.length) * 100)}% da malha</small></article>
+        <article><span><TriangleAlert size={14} /> Semáforos acionados</span><strong>{activeSignals}</strong><small>laranja, vermelho ou roxo</small></article>
+        <article><span><WifiOff size={14} /> Nós sem resposta</span><strong>{offlineSensors}</strong><small>requerem verificação</small></article>
+        <article><span><Network size={14} /> Gateways de saúde</span><strong>12</strong><small>Upinhas e USFs</small></article>
       </section>
 
-      <div className="ops-workspace">
-        <aside className="signals-panel" aria-label="Navegação pelos bairros do Recife">
-          <div className="panel-heading">
-            <div><span className="eyebrow">Território</span><h1>Bairros do Recife</h1></div>
-            <Radar size={18} />
+      <div
+        className="network-workspace"
+        style={{
+          "--left-panel-width": leftCollapsed ? "42px" : `${leftWidth}px`,
+          "--right-panel-width": rightCollapsed ? "42px" : `${rightWidth}px`,
+        } as CSSProperties}
+      >
+        <aside className={`priority-panel network-panel ${leftCollapsed ? "is-collapsed" : ""}`} aria-label="Lista de prioridade sanitária">
+          {leftCollapsed ? <button type="button" className="collapsed-panel-control" onClick={() => setLeftCollapsed(false)} title="Abrir lista de prioridade" aria-label="Abrir lista de prioridade"><ChevronsRight size={18} /><span>Prioridades</span></button> : <>
+          <div className="network-panel-heading"><div><span className="network-eyebrow">Propensão a sinistros</span><h1>Lista de prioridade</h1></div><button type="button" className="panel-collapse-button" onClick={() => setLeftCollapsed(true)} title="Fechar lista de prioridade" aria-label="Fechar lista de prioridade"><ChevronsLeft size={17} /></button></div>
+          <label className="network-search"><Search size={14} /><span className="sr-only">Buscar bairro ou RPA</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar bairro ou RPA" /></label>
+          <div className="disease-filter" role="group" aria-label="Filtrar por risco sanitário">
+            <button className={diseaseFilter === "all" ? "active" : ""} onClick={() => setDiseaseFilter("all")}>Todos</button>
+            <button className={diseaseFilter === "arbovirus" ? "active" : ""} onClick={() => setDiseaseFilter("arbovirus")}>Arboviroses</button>
+            <button className={diseaseFilter === "leptospirosis" ? "active" : ""} onClick={() => setDiseaseFilter("leptospirosis")}>Leptospirose</button>
+            <button className={diseaseFilter === "dda" ? "active" : ""} onClick={() => setDiseaseFilter("dda")}>DDA</button>
           </div>
-
-          <div className="disease-switch" role="group" aria-label="Indicador municipal exibido">
-            {diseaseOptions.map((option) => (
-              <button key={option.id} type="button" className={disease === option.id ? "active" : ""} onClick={() => selectDisease(option.id)} aria-pressed={disease === option.id}>
-                {option.label}
-              </button>
-            ))}
+          <div className="network-rpa-filter" role="group" aria-label="Filtrar por RPA">
+            <button className={activeRpa === null ? "active" : ""} onClick={() => setActiveRpa(null)}>Todas</button>
+            {[1, 2, 3, 4, 5, 6].map((rpa) => <button key={rpa} className={activeRpa === rpa ? "active" : ""} onClick={() => setActiveRpa(activeRpa === rpa ? null : rpa)}>RPA {rpa}</button>)}
           </div>
-          <p className="scale-note">Indicador epidemiológico em escala municipal</p>
-
-          <div className="rpa-filter" role="group" aria-label="Filtrar bairros por RPA">
-            <button type="button" className={activeRpa === null ? "active" : ""} onClick={() => setActiveRpa(null)} aria-pressed={activeRpa === null}>
-              Todas <strong>{neighborhoods.length}</strong>
-            </button>
-            {rpaOptions.map((rpa) => (
-              <button key={rpa} type="button" className={activeRpa === rpa ? "active" : ""} onClick={() => setActiveRpa((current) => current === rpa ? null : rpa)} aria-pressed={activeRpa === rpa}>
-                RPA {rpa} <strong>{rpaCounts[rpa]}</strong>
-              </button>
-            ))}
-          </div>
-
-          <label className="neighborhood-search">
-            <Search size={14} />
-            <span className="sr-only">Buscar bairro</span>
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar entre os 94 bairros" />
-          </label>
-
-          <div className="neighborhood-list">
-            <div className="list-columns"><span>Bairro</span><span>Região</span></div>
-            {visibleNeighborhoods.map((feature) => {
-              const neighborhood = feature.properties;
-              return (
-                <button key={neighborhood.code} type="button" className={selectedCode === neighborhood.code ? "active" : ""} onClick={() => selectNeighborhood(neighborhood.code)}>
-                  <i className={`region-swatch swatch-rpa-${neighborhood.rpa}`} />
-                  <span><strong>{neighborhood.name}</strong><small>Microrregião {neighborhood.microregion}</small></span>
-                  <b>RPA {neighborhood.rpa}</b>
-                </button>
-              );
+          <div className="priority-columns"><span># · Bairro</span><span>Propensão</span></div>
+          <div className="priority-list">
+            {filteredRanking.map((risk) => {
+              const position = ranked.findIndex((item) => item.code === risk.code) + 1;
+              const meta = severityMeta[risk.severity];
+              return <button key={risk.code} className={selectedCode === risk.code ? "active" : ""} onClick={() => selectNeighborhood(risk.code)}>
+                <b>{position}</b><i style={{ background: meta.color }} /><span><strong>{risk.name}</strong><small>RPA {risk.rpa} · Severidade {meta.label.toLowerCase()}</small></span>
+                <span className={`priority-trend trend-${risk.trend}`}><TrendIcon trend={risk.trend} /><small>{risk.variation > 0 ? "+" : ""}{risk.variation.toFixed(1)}%</small></span><em>{risk.score}</em>
+              </button>;
             })}
-            {visibleNeighborhoods.length === 0 && <p className="empty-list">Nenhum bairro encontrado neste filtro.</p>}
           </div>
+          <p className="priority-note">Ranking: marcadores 35% · histórico epidemiológico 25% · ameaça climática 20% · condição hidrológica 20%.</p>
+          </>}
         </aside>
 
-        <section className="map-shell" aria-labelledby="map-heading">
-          <header className="map-shell-header">
-            <div><span className="eyebrow">Malha oficial</span><h2 id="map-heading">Recife · 94 bairros</h2></div>
-            <div className="map-data-date"><Clock3 size={13} /> Atualizada em 02 mar 2026</div>
-          </header>
+        <div className={`panel-resizer panel-resizer-left ${leftCollapsed ? "is-hidden" : ""}`} onPointerDown={(event) => startResize("left", event)} role="separator" aria-orientation="vertical" aria-label="Redimensionar lista de prioridade"><GripVertical size={13} /></div>
+
+        <section className="sensor-map-panel network-panel" aria-labelledby="sensor-map-title">
+          <div className="sensor-map-header">
+            <div><span className="network-eyebrow">Visão integrada</span><h2 id="sensor-map-title">Rede de sensores e Semáforo de Saúde Única</h2></div>
+            <div className="map-network-status"><i /><span><strong>{sensors.length} nós</strong><small>atualização contínua</small></span></div>
+          </div>
           <InteractiveMap
-            collection={geography}
-            selectedCode={selectedNeighborhood.code}
+            collection={mapCollection}
+            sensors={sensors}
+            selectedCode={selectedCode}
+            selectedSensorId={selectedSensor?.id ?? null}
             highlightedRpa={activeRpa}
-            routeRequest={routeRequest}
-            routeMode={routeMode}
+            theme={theme}
             onSelect={selectNeighborhood}
-            onRouteState={setRouteState}
+            onSensorSelect={selectSensor}
           />
+          <div className="health-signal-legend" aria-label="Legenda de severidade dos marcadores">
+            {(["severe", "moderate", "light"] as Severity[]).map((severity) => <span key={severity}><i style={{ background: severityMeta[severity].color }} />{severityMeta[severity].label}</span>)}
+            <b><span className="offline-marker" /> Sensor offline</b>
+          </div>
         </section>
 
-        <aside className="context-panel" aria-label="Detalhes do bairro selecionado">
-          <section key={selectedNeighborhood.code} className="selected-region selected-region-animated">
-            <div className="selected-topline">
-              <span>Bairro selecionado</span>
-              <span className={`rpa-chip rpa-chip-${selectedNeighborhood.rpa}`}>RPA {selectedNeighborhood.rpa}</span>
-            </div>
-            <h2>{selectedNeighborhood.name}</h2>
-            <p>Microrregião {selectedNeighborhood.microregion} · código {selectedNeighborhood.code}</p>
+        <div className={`panel-resizer panel-resizer-right ${rightCollapsed ? "is-hidden" : ""}`} onPointerDown={(event) => startResize("right", event)} role="separator" aria-orientation="vertical" aria-label="Redimensionar painel de sensores"><GripVertical size={13} /></div>
+
+        <aside className={`sensor-context-panel network-panel ${rightCollapsed ? "is-collapsed" : ""}`} aria-label="Estado do sensor e do bairro selecionado">
+          {rightCollapsed ? <button type="button" className="collapsed-panel-control" onClick={() => setRightCollapsed(false)} title="Abrir painel de sensores" aria-label="Abrir painel de sensores"><ChevronsLeft size={18} /><span>Sensores</span></button> : <>
+          <section className="street-light-status" style={{ "--signal-color": signalMeta[selectedRisk.signal].color } as CSSProperties}>
+            <div className="street-light-heading"><span>Semáforo do bairro</span><span className="rpa-label">RPA {selectedRisk.rpa}</span><button type="button" className="panel-collapse-button" onClick={() => setRightCollapsed(true)} title="Fechar painel de sensores" aria-label="Fechar painel de sensores"><ChevronsRight size={17} /></button></div>
+            <div className="street-light-main"><span className={`street-light signal-${selectedRisk.signal}`}><i /><i /><i /><i /></span><div><small>{selectedRisk.name}</small><h2>{signalMeta[selectedRisk.signal].label}</h2><p>{signalMeta[selectedRisk.signal].disease}</p></div></div>
+            <div className="street-light-score"><SelectedSignalIcon size={15} /><span>Propensão sanitária</span><strong>{selectedRisk.score}/100</strong></div>
           </section>
 
-          <section className="region-metrics" aria-label={`Dados territoriais de ${selectedNeighborhood.name}`}>
-            <div><span>Área territorial</span><strong>{formatDecimal(selectedNeighborhood.areaKm2, 2)}</strong><small>km²</small></div>
-            <div><span>RPA</span><strong>{selectedNeighborhood.rpa}</strong></div>
-            <div><span>Microrregião</span><strong>{selectedNeighborhood.microregion}</strong></div>
+          <section className="selected-sensor-card">
+            <div className="context-section-title"><span><Radio size={14} /> Nó selecionado</span><span className={`connectivity connectivity-${selectedSensor.connectivity}`}>{selectedSensor.connectivity}</span></div>
+            <div className="sensor-identity"><span><SelectedSensorIcon size={17} /></span><div><strong>{selectedSensor.id}</strong><small>{sensorTypeMeta[selectedSensor.type].label}</small></div></div>
+            <div className="sensor-reading-grid"><div><span>Leitura</span><strong>{selectedSensor.reading}<small>{selectedSensor.unit}</small></strong></div><div><span>Bateria</span><strong>{selectedSensor.battery}<small>%</small></strong></div><div><span>Último pacote</span><strong>{selectedSensor.lastSeen}</strong></div></div>
+            <div className="mesh-path"><Antenna size={13} /><span>Poste local</span><i /><span>Mesh LoRa</span><i /><span>Gateway USF</span></div>
           </section>
 
-          <section className={`municipal-reading reading-${selectedAlert}`}>
-            <span><Info size={15} /></span>
-            <div>
-              <small>Leitura municipal · {diseaseLabels[disease]}</small>
-              <strong>{alertMeta[selectedAlert].message}</strong>
-              <p>As cores do mapa identificam RPAs, não risco por bairro.</p>
-            </div>
+          <section className="local-sensor-list">
+            <div className="context-section-title"><span><Layers3 size={14} /> Sensores no bairro</span><small>{neighborhoodSensors.length} nós</small></div>
+            <div>{neighborhoodSensors.map((sensor) => {
+              const Icon = sensorTypeMeta[sensor.type].icon;
+              return <button key={sensor.id} className={selectedSensor.id === sensor.id ? "active" : ""} onClick={() => selectSensor(sensor.id)}><i style={{ background: severityMeta[sensor.severity].color }} /><span><Icon size={13} /><strong>{sensorTypeMeta[sensor.type].label}</strong><small>{sensor.id} · {severityMeta[sensor.severity].label}</small></span><b>{sensor.reading}{sensor.unit}</b></button>;
+            })}</div>
           </section>
 
-          <section className="route-section">
-            <button type="button" className="route-button" onClick={() => { setRouteMode("geolocation"); setRouteRequest((value) => value + 1); }}>
-              <LocateFixed size={16} /> Traçar rota
-            </button>
-            <button type="button" className="manual-origin-button" onClick={() => { setRouteMode("map"); setRouteRequest((value) => value + 1); }} title="Definir origem no mapa" aria-label="Definir origem no mapa"><MapPinned size={16} /></button>
-            <a href={externalRouteUrl} target="_blank" rel="noreferrer" title="Abrir navegação externa" aria-label="Abrir navegação externa"><Navigation size={16} /></a>
-            {routeStatusText() && <p className={`route-state route-${routeState.status}`} role="status">{routeStatusText()}</p>}
+          <section className="trigger-factors">
+            <div className="context-section-title"><span><TriangleAlert size={14} /> Gatilhos combinados</span><small>protótipo</small></div>
+            {([
+              ["Severidade dos marcadores", selectedRisk.markerPressure, Gauge],
+              ["Histórico epidemiológico", selectedRisk.epidemiologicalHistory, Activity],
+              ["Ameaça climática", selectedRisk.climateThreat, CloudRain],
+              ["Condição hidrológica", selectedRisk.hydrologicalCondition, Waves],
+            ] as const).map(([label, value, Icon]) => <div className="trigger-row" key={label}><Icon size={12} /><span>{label}</span><div><i style={{ width: `${value}%` }} /></div><strong>{value}</strong></div>)}
           </section>
 
-          <details className="method-details">
-            <summary>Fonte e escala dos dados</summary>
-            <p>Limites, nomes, RPAs e microrregiões: Prefeitura do Recife, Portal de Dados Abertos (ODbL). O indicador epidemiológico é municipal e não foi distribuído artificialmente entre bairros.</p>
-            <div>
-              <a href="https://dados.recife.pe.gov.br/pt_BR/dataset/area-urbana/resource/5c67ce14-1799-40c4-a37c-9daa04d1761c" target="_blank" rel="noreferrer">Dados Recife <ArrowUpRight size={11} /></a>
-              <a href={snapshot.meta.sources.municipalityAlerts.url} target="_blank" rel="noreferrer">InfoDengue <ArrowUpRight size={11} /></a>
-            </div>
-          </details>
-
-          <section className="response-hub" aria-labelledby="hub-title">
-            <div className="hub-title"><span className="eyebrow">Resposta</span><h3 id="hub-title">Canais rápidos</h3></div>
-            <div className="response-grid">
-              {emergencyContacts.map((contact) => {
-                const Icon = contact.icon;
-                return (
-                  <a key={contact.label} href={contact.href} title={contact.label} aria-label={`Ligar para ${contact.label}: ${contact.number}`}>
-                    <Icon size={15} /><span>{contact.label}</span><strong>{contact.number}</strong>
-                  </a>
-                );
-              })}
-            </div>
-          </section>
+          <section className="network-governance"><div><Network size={14} /><span><strong>Dados micro + macro</strong><small>Atualização demonstrativa · há 3 min</small></span></div><p>Leituras de rua via ESP32/LoRa cruzadas com APAC, tábua de marés e histórico territorial do e-SUS.</p></section>
+          </>}
         </aside>
       </div>
 
-      <div className="territory-status" aria-hidden="true"><Layers3 size={12} /> 94 limites carregados</div>
-
-      <button
-        type="button"
-        className={`ai-chat-trigger ${isChatOpen ? "is-open" : ""}`}
-        onClick={() => setIsChatOpen((current) => !current)}
-        aria-expanded={isChatOpen}
-        aria-controls="ai-chat-panel"
-      >
-        {isChatOpen ? <X size={19} /> : <Sparkles size={19} />}
-        <span>{isChatOpen ? "Fechar" : "Pergunte à IA"}</span>
-      </button>
-
-      {isChatOpen && (
-        <aside id="ai-chat-panel" className="ai-chat-panel" aria-label="Assistente de inteligência territorial">
-          <header className="ai-chat-header">
-            <span className="ai-chat-avatar"><Bot size={18} /></span>
-            <div>
-              <strong>Assistente TYDE</strong>
-              <small><i /> Contexto: {selectedNeighborhood.name}</small>
-            </div>
-            <button type="button" onClick={() => setIsChatOpen(false)} aria-label="Fechar assistente"><X size={17} /></button>
-          </header>
-
-          <div className="ai-chat-context">
-            <MapPin size={13} />
-            <span><strong>{selectedNeighborhood.name}</strong> · RPA {selectedNeighborhood.rpa} · Microrregião {selectedNeighborhood.microregion}</span>
-          </div>
-
-          <div className="ai-chat-messages" aria-live="polite">
-            {chatMessages.map((message) => (
-              <div key={message.id} className={`chat-message chat-message-${message.role}`}>
-                {message.role === "assistant" && <Bot size={14} />}
-                <p>{message.content}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="ai-chat-prompts" aria-label="Perguntas sugeridas">
-            <button type="button" onClick={() => selectChatPrompt(`Resuma a situação do bairro ${selectedNeighborhood.name}, incluindo riscos, alertas, rotas, ações comunitárias e próximos passos.`)}>
-              <Sparkles size={14} />
-              <span><strong>Resumo do bairro</strong><small>Riscos, alertas, rotas e ações locais</small></span>
-            </button>
-            <button type="button" onClick={() => selectChatPrompt("O que devo fazer em uma situação de emergência?")}>
-              <TriangleAlert size={14} />
-              <span><strong>Orientação de emergência</strong><small>Passos imediatos e canais de resposta</small></span>
-            </button>
-          </div>
-
-          <form className="ai-chat-form" onSubmit={submitChatMessage}>
-            <label>
-              <span className="sr-only">Mensagem para o assistente</span>
-              <textarea
-                value={chatInput}
-                onChange={(event) => setChatInput(event.target.value)}
-                placeholder={`Pergunte sobre ${selectedNeighborhood.name}`}
-                rows={2}
-              />
-            </label>
-            <button type="submit" disabled={!chatInput.trim()} aria-label="Enviar mensagem"><Send size={16} /></button>
-          </form>
-          <p className="ai-chat-disclaimer">Em risco imediato, ligue 192, 193 ou 199. A IA não substitui os órgãos de emergência.</p>
-        </aside>
-      )}
+      <div className="network-disclaimer"><BatteryMedium size={12} /> Valores de sensores e propensão são demonstrativos; limites dos bairros são oficiais.</div>
     </main>
   );
 }
