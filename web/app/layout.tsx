@@ -10,8 +10,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(origin),
-    title: "Tyde Comando — Inteligência epidemiológica de Pernambuco",
-    description: "Painel territorial para autoridades e equipes de saúde e resgate coordenarem prioridades epidemiológicas em Pernambuco.",
+    title: "Tyde Comando — Vigilância epidemiológica de Pernambuco",
+    description: "Dados epidemiológicos reais, mapa municipal interativo e rotas operacionais para equipes de saúde e resgate em Pernambuco.",
     applicationName: "Tyde",
     icons: {
       icon: "/favicon.svg",
@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     openGraph: {
       title: "Tyde Comando — Pernambuco em vigilância",
-      description: "Território, sinais epidemiológicos e orientação operacional em uma única visão.",
+      description: "Dados reais, prioridades municipais e rotas operacionais em uma única visão.",
       type: "website",
       locale: "pt_BR",
       images: [{ url: `${origin}/og.png`, width: 1536, height: 1024, alt: "Tyde Comando — inteligência epidemiológica de Pernambuco" }],
@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
     twitter: {
       card: "summary_large_image",
       title: "Tyde Comando — Pernambuco em vigilância",
-      description: "Território, sinais epidemiológicos e orientação operacional em uma única visão.",
+      description: "Dados reais, prioridades municipais e rotas operacionais em uma única visão.",
       images: [`${origin}/og.png`],
     },
   };

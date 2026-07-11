@@ -13,40 +13,45 @@ async function render() {
   );
 }
 
-test("renderiza o centro de comando epidemiologico de Pernambuco", async () => {
+test("renderiza o painel enxuto com dados epidemiologicos reais", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<title>Tyde Comando — Inteligência epidemiológica de Pernambuco<\/title>/i);
-  assert.match(html, /Pernambuco em vigilância/i);
-  assert.match(html, /Território de Pernambuco/i);
-  assert.match(html, /Canais de resposta/i);
-  assert.match(html, /Orientação personalizada/i);
-  assert.match(html, /Cenário demonstrativo/i);
-  assert.doesNotMatch(html, /Reportar um risco|Visão geral|codex-preview|react-loading-skeleton/i);
+  assert.match(html, /<title>Tyde Comando — Vigilância epidemiológica de Pernambuco<\/title>/i);
+  assert.match(html, /Dados reais/i);
+  assert.match(html, /Casos prováveis/i);
+  assert.match(html, /Prioridades/i);
+  assert.match(html, /Traçar rota/i);
+  assert.match(html, /Fonte e metodologia/i);
+  assert.doesNotMatch(html, /Cenário demonstrativo|dados simulados|Reportar um risco|codex-preview/i);
 });
 
-test("usa a malha geografica local e preserva as interacoes operacionais", async () => {
-  const [page, layout, packageJson, mapFile] = await Promise.all([
+test("mantem mapa navegavel, roteamento e fontes verificaveis", async () => {
+  const [page, mapComponent, packageJson, epidemiology, geography] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/InteractiveMap.tsx", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
+    readFile(new URL("../app/epidemiology.json", import.meta.url), "utf8"),
     readFile(new URL("../app/pernambuco-municipios.json", import.meta.url), "utf8"),
   ]);
 
-  const geography = JSON.parse(mapFile);
-  assert.equal(geography.type, "FeatureCollection");
-  assert.equal(geography.features.length, 185);
-  assert.match(page, /PernambucoGeometry/);
-  assert.match(page, /tel:192/);
-  assert.match(page, /navigator\.clipboard/);
-  assert.match(page, /dispatchGuidance/);
-  assert.match(page, /selectDisease/);
-  assert.match(layout, /Tyde Comando/);
-  assert.doesNotMatch(page, /localStorage|navigator\.geolocation|_sites-preview|SkeletonPreview/);
-  assert.doesNotMatch(packageJson, /react-loading-skeleton/);
+  const data = JSON.parse(epidemiology);
+  const map = JSON.parse(geography);
+  assert.equal(data.meta.municipalityCount, 185);
+  assert.equal(data.meta.failedRequests, 0);
+  assert.equal(data.municipalities.length, 185);
+  assert.equal(data.stateTotals.dengue.probable, 16775);
+  assert.equal(data.stateTotals.chikungunya.probable, 2327);
+  assert.equal(map.features.length, 185);
+  assert.match(data.meta.sources.municipalityAlerts.name, /InfoDengue/);
+  assert.match(data.meta.sources.stateTotals.name, /CIEVS/);
+  assert.match(mapComponent, /maplibre-gl/);
+  assert.match(mapComponent, /router\.project-osrm\.org/);
+  assert.match(mapComponent, /navigator\.geolocation/);
+  assert.match(mapComponent, /municipality-fill/);
+  assert.doesNotMatch(page, /territory-marker|marker-critical|dados simulados/i);
+  assert.match(packageJson, /maplibre-gl/);
   await access(new URL("../public/og.png", import.meta.url));
-  await assert.rejects(access(new URL("../app/data.ts", import.meta.url)));
 });

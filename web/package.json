@@ -12,11 +12,13 @@
     "start": "vinext start",
     "test": "npm run build && node --test tests/rendered-html.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "data:sync": "node scripts/sync-epidemiology.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
     "lucide-react": "^0.468.0",
+    "maplibre-gl": "^5.24.0",
     "next": "16.2.6",
     "react": "19.2.6",
     "react-dom": "19.2.6"
