@@ -61,6 +61,14 @@ test("exclui o recurso de Zika 2021 cujo agravo publicado é incompatível", () 
   assert.match(context.metadata.sources.epidemiology.dataGaps.join(" "), /ID_AGRAVO.*A92\.0/i);
 });
 
+test("usa aliases territoriais explícitos e mantém nomes ambíguos fora da agregação", () => {
+  assert.equal(context.metadata.explicitNeighborhoodAliases["CAMPO GRANE"], "CAMPO GRANDE");
+  assert.equal(context.metadata.explicitNeighborhoodAliases["VASCO"], "VASCO DA GAMA");
+  assert.ok(context.metadata.unmatchedEpidemiologyNames.includes("BREJ"));
+  assert.ok(context.metadata.unmatchedEpidemiologyNames.includes("VA"));
+  assert.ok(!context.metadata.unmatchedEpidemiologyNames.includes("CAMPO GRANE"));
+});
+
 test("mantém a maré como referência única do Porto do Recife", () => {
   assert.equal(tide.metadata.station, "Porto do Recife");
   assert.equal(tide.metadata.year, 2026);

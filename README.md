@@ -1,22 +1,22 @@
-# Tyde Comando
+# Tyde — Indicadores dos Bairros do Recife
 
-**Recife em vigilância territorial.**
+Painel territorial que padroniza quatro indicadores para os 94 bairros oficiais do Recife:
 
-Tyde é um painel de página única para autoridades, centrais de regulação e equipes de saúde e resgate. A experiência concentra a malha oficial dos 94 bairros do Recife, suas 6 Regiões Político-Administrativas (RPAs), contexto epidemiológico municipal e ferramentas operacionais de navegação e resposta.
+- índice de saneamento básico;
+- índice pluviométrico (chuva acumulada em 24 horas);
+- altura da maré de referência do Porto do Recife;
+- histórico epidemiológico agregado de 2021 a 2025.
 
-## O que funciona
+O mapa usa as cores exclusivamente para faixas de cobertura de saneamento. A aplicação não atribui doença, diagnóstico ou risco epidemiológico atual a um bairro.
 
-- mapa escuro e interativo, inspirado em centrais de monitoramento, construído com MapLibre;
-- 94 bairros do Recife em polígonos locais, com divisores territoriais e nomes no mapa;
-- cores, legenda e filtros para as RPAs 1 a 6;
-- busca por bairro, seleção territorial e painel com área, RPA e microrregião;
-- filtros de dengue e chikungunya com leitura epidemiológica do município do Recife;
-- rotas via OSRM a partir da geolocalização autorizada ou de uma origem escolhida no mapa;
-- controles de zoom, visão geral do Recife, localização e navegação externa;
-- canais funcionais para SAMU, Bombeiros, Defesa Civil e CIEVS PE;
-- movimentos suaves no mapa e respeito à preferência de redução de movimento.
+## Fontes e escala
 
-Os limites, nomes, RPAs e microrregiões vêm do Portal de Dados Abertos da Prefeitura do Recife. Os indicadores do InfoDengue têm escala municipal e não são distribuídos artificialmente entre bairros; as cores do mapa identificam RPAs, não risco epidemiológico por bairro.
+- saneamento: Censo Demográfico 2022 do IBGE, em escala de bairro;
+- chuva: estações APAC/CEMADEN, interpoladas para cada bairro por IDW;
+- maré: tábua de maré 2026 do CHM para o Porto do Recife, referência única para toda a cidade;
+- epidemiologia: registros dos conjuntos de Dengue, Chikungunya e Zika do Portal de Dados Abertos do Recife, agregados apenas por bairro.
+
+A metodologia, as variáveis usadas e as lacunas conhecidas estão em [docs/NEIGHBORHOOD_INDICATORS.md](docs/NEIGHBORHOOD_INDICATORS.md).
 
 ## Executar
 
@@ -25,13 +25,11 @@ npm run setup
 npm run dev
 ```
 
-Para sincronizar somente a malha territorial usada neste escopo:
+Para sincronizar a malha e o contexto territorial:
 
 ```bash
 npm --prefix web run data:sync
 ```
-
-A atualização epidemiológica permanece disponível separadamente em `npm --prefix web run data:epidemiology` e não é acionada pelo fluxo territorial.
 
 Para validar a versão de produção:
 
@@ -39,12 +37,13 @@ Para validar a versão de produção:
 npm test
 ```
 
-## Estrutura
+## Estrutura principal
 
-- `web/app/page.tsx`: painel e interações territoriais;
-- `web/app/components/InteractiveMap.tsx`: mapa, camadas, seleção, geolocalização e rotas;
-- `web/app/recife-neighborhoods.json`: GeoJSON local dos 94 bairros;
-- `web/scripts/sync-recife-neighborhoods.mjs`: sincronização e validação da malha oficial;
-- `web/app/epidemiology.json`: fotografia epidemiológica usada no painel;
-- `web/app/globals.css`: sistema visual, animações e responsividade;
-- `web/tests`: verificações da renderização, da malha e dos controles.
+- `web/app/page.tsx`: seleção e ficha padronizada do bairro;
+- `web/app/components/InteractiveMap.tsx`: mapa, camadas e pop-up dos quatro indicadores;
+- `web/app/recife-neighborhoods.json`: GeoJSON dos 94 bairros;
+- `web/app/neighborhood-context.json`: fotografia versionada dos indicadores por bairro;
+- `web/app/tide-2026.json`: eventos oficiais de maré extraídos da tábua do CHM;
+- `web/scripts/sync-neighborhood-context.mjs`: sincronização, validação e agregação das fontes;
+- `web/scripts/extract-tide-table.py`: extrator verificável da tábua anual de maré;
+- `web/tests`: contratos de dados, regressões e renderização.

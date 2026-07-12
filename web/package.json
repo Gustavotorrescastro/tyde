@@ -2,7 +2,7 @@
   "name": "tyde-civic-intelligence",
   "version": "0.1.0",
   "private": true,
-  "description": "Rede territorial de sensores e Semaforo de Saude Unica para os bairros do Recife.",
+  "description": "Indicadores territoriais padronizados para os 94 bairros do Recife.",
   "engines": {
     "node": ">=22.13.0"
   },

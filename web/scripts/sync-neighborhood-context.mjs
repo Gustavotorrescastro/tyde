@@ -23,6 +23,17 @@ const EXPECTED_AGRAVO_CODES = {
 };
 const NEIGHBORHOOD_ALIASES = new Map([
   ["COHAB IBURA DE CIMA", "COHAB"],
+  ["ALTO JOS DO PINHO", "ALTO JOSE DO PINHO"],
+  ["CAMPO GRANE", "CAMPO GRANDE"],
+  ["CORREGO JENIPAPO", "CORREGO DO JENIPAPO"],
+  ["FUNDO", "FUNDAO"],
+  ["GUAB", "GUABIRABA"],
+  ["GUABIR", "GUABIRABA"],
+  ["HIPDROMO", "HIPODROMO"],
+  ["JIQU", "JIQUIA"],
+  ["SITIO DOS PINTOS", "SITIO DOS PINTOS SAO BRAS"],
+  ["VASC", "VASCO DA GAMA"],
+  ["VASCO", "VASCO DA GAMA"],
 ]);
 
 function invariant(condition, message) {
@@ -409,6 +420,7 @@ const payload = {
       },
     },
     unmatchedEpidemiologyNames: [...unmatchedEpidemiologyNames].sort(),
+    explicitNeighborhoodAliases: Object.fromEntries(NEIGHBORHOOD_ALIASES),
   },
   neighborhoods,
 };

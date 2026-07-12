@@ -1,0 +1,63 @@
+# Indicadores padronizados por bairro
+
+## Contrato territorial
+
+A chave territorial é o código do bairro na malha oficial do Recife. A sincronização falha se não produzir exatamente os mesmos 94 códigos do GeoJSON versionado ou se qualquer bairro ficar sem população, saneamento, chuva ou histórico epidemiológico.
+
+Cada ficha declara a granularidade e o estado do dado. A maré é propositalmente municipal/portuária; os demais indicadores são de bairro ou uma interpolação espacial explicitamente identificada.
+
+## 1. Índice de saneamento básico
+
+Fonte: IBGE, Censo Demográfico 2022, Agregados por Bairros.
+
+O **Índice Tyde de cobertura de saneamento** não é apresentado como um índice oficial do IBGE. Ele é a média simples de três percentuais domiciliares:
+
+1. abastecimento principal por rede geral (`V00111` dividido pela soma de `V00111` a `V00118`);
+2. esgotamento adequado — rede geral/pluvial ou fossa séptica/filtro ligada à rede (`V00309 + V00310`, dividido pela soma de `V00309` a `V00316`);
+3. coleta de lixo domiciliar ou por caçamba do serviço de limpeza (`V00397 + V00398`, dividido pela soma de `V00397` a `V00402`).
+
+Os três componentes também permanecem visíveis na ficha para que o número composto seja auditável.
+
+## 2. Índice pluviométrico
+
+Fonte: APAC/SIRH, camada “Chuva acumulada — 24 h”.
+
+A sincronização mantém estações de Recife com leitura válida e idade máxima de 48 horas. Para o centro geométrico de cada bairro:
+
+- se houver estação a menos de 150 metros, usa a leitura direta;
+- nos demais casos, calcula IDW com potência 2 sobre as quatro estações mais próximas;
+- registra estação mais próxima, distância, horário e lista de estações utilizadas.
+
+O resultado é mostrado em milímetros acumulados nas últimas 24 horas e é rotulado como interpolação, não como medição instalada no bairro.
+
+## 3. Altura da maré
+
+Fonte: Centro de Hidrografia da Marinha, Tábua de Maré 2026 do Porto do Recife.
+
+Os eventos oficiais de preamar e baixa-mar são extraídos do PDF anual e validados para os 365 dias. Entre dois extremos, a aplicação usa uma meia onda cossenoidal para estimar a altura no horário da fotografia de dados.
+
+Todos os bairros exibem a mesma referência do Porto do Recife, o mesmo datum da Carta Náutica 902 e o próximo extremo previsto. A aplicação não inventa diferenças de maré por bairro.
+
+## 4. Histórico epidemiológico
+
+Fonte: Portal de Dados Abertos do Recife, recursos anuais de Dengue, Chikungunya e Zika de 2021 a 2025.
+
+A sincronização solicita ao CKAN somente `NM_BAIRRO` e `ID_AGRAVO`; nenhum campo individual é armazenado. Antes de contar, cada registro é validado pelo código do agravo:
+
+- Dengue: `A90`;
+- Chikungunya: `A92.0` (normalizado para `A920`);
+- Zika: `A928`.
+
+O recurso publicado como “Casos confirmados de Zika 2021” contém `ID_AGRAVO = A92.0`. Por isso, seus 17.664 registros são excluídos e a lacuna aparece na interface e nos metadados. Variações inequivocamente identificáveis (por exemplo, `CAMPO GRANE` → `CAMPO GRANDE`) usam uma tabela explícita e versionada de aliases. Nomes externos, truncados ou ambíguos continuam excluídos; não há associação automática por similaridade textual.
+
+A ficha mostra contagens agregadas, divisão por agravo, período e uma média anual descritiva por 100 mil habitantes usando a população do Censo 2022. Esses valores não representam diagnóstico, incidência clínica validada ou risco atual.
+
+## Atualização e validação
+
+```bash
+npm --prefix web run data:sync
+npm --prefix web run lint
+npm --prefix web test
+```
+
+O sincronizador interrompe a geração quando encontra cobertura territorial incompleta, população inválida, menos de três estações pluviométricas recentes ou ausência dos campos necessários nos recursos epidemiológicos.
