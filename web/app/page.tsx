@@ -1,29 +1,20 @@
 "use client";
 
 import {
-  Activity,
   Antenna,
   ArrowDown,
   ArrowRight,
   ArrowUp,
-  BatteryMedium,
-  CloudRain,
+  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
-  Droplets,
-  Gauge,
   GripVertical,
-  Layers3,
   Moon,
-  Network,
   Radio,
-  Rat,
   Search,
   Signal,
   Sun,
-  Trash2,
   TriangleAlert,
-  Waves,
   WifiOff,
 } from "lucide-react";
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useMemo, useState } from "react";
@@ -33,6 +24,7 @@ import InteractiveMap, {
   type HealthSignal,
   type NeighborhoodCollection,
   type Severity,
+  type SensorHighlightMode,
   type SensorNode,
 } from "./components/InteractiveMap";
 import RecifeGeometry from "./recife-neighborhoods.json";
@@ -40,6 +32,9 @@ import RecifeGeometry from "./recife-neighborhoods.json";
 type DiseaseFilter = "all" | "arbovirus" | "leptospirosis" | "dda";
 type Trend = "up" | "stable" | "down";
 type Theme = "dark" | "light";
+type MarkerFilter = "all" | Severity;
+type DashboardFilters = { neighborhoodCode: string; disease: DiseaseFilter; marker: MarkerFilter };
+type InformationFocus = "installed" | "online" | "triggered" | "offline";
 
 type NeighborhoodRisk = {
   code: string;
@@ -62,11 +57,11 @@ type NeighborhoodRisk = {
 
 const geography = RecifeGeometry as unknown as NeighborhoodCollection;
 
-const signalMeta: Record<HealthSignal, { label: string; shortLabel: string; disease: string; color: string; icon: typeof Activity }> = {
-  green: { label: "Monitoramento regular", shortLabel: "Regular", disease: "Sem gatilho sanitário", color: "#45D39A", icon: Signal },
-  orange: { label: "Atenção para arboviroses", shortLabel: "Arboviroses", disease: "Aedes aegypti e água parada", color: "#F59E0B", icon: Activity },
-  red: { label: "Risco de leptospirose", shortLabel: "Leptospirose", disease: "Esgoto e transbordo de canais", color: "#EF4444", icon: Rat },
-  purple: { label: "Risco de doenças diarreicas", shortLabel: "DDA", disease: "Contaminação da água local", color: "#A78BFA", icon: Droplets },
+const signalMeta: Record<HealthSignal, { shortLabel: string; color: string }> = {
+  green: { shortLabel: "Regular", color: "#45D39A" },
+  orange: { shortLabel: "Arboviroses", color: "#F59E0B" },
+  red: { shortLabel: "Leptospirose", color: "#EF4444" },
+  purple: { shortLabel: "DDA", color: "#A78BFA" },
 };
 
 const severityMeta: Record<Severity, { label: string; color: string }> = {
@@ -77,11 +72,13 @@ const severityMeta: Record<Severity, { label: string; color: string }> = {
 
 const severityWeights: Record<Severity, number> = { severe: 100, moderate: 60, light: 25 };
 
-const sensorTypeMeta: Record<SensorNode["type"], { label: string; icon: typeof Activity }> = {
-  obstruction: { label: "Lixo e obstrução", icon: Trash2 },
-  sewage: { label: "Saneamento e esgoto", icon: Droplets },
-  "water-level": { label: "Nível da água", icon: Waves },
-};
+const defaultFilters: DashboardFilters = { neighborhoodCode: "all", disease: "all", marker: "all" };
+
+function matchesFilters(risk: NeighborhoodRisk, filters: DashboardFilters) {
+  return (filters.neighborhoodCode === "all" || risk.code === filters.neighborhoodCode)
+    && (filters.disease === "all" || risk.disease === filters.disease)
+    && (filters.marker === "all" || risk.severity === filters.marker);
+}
 
 function hashCode(value: string) {
   return [...value].reduce((sum, character, index) => sum + character.charCodeAt(0) * (index + 5), 0);
@@ -148,6 +145,13 @@ function sensorsFor(feature: NeighborhoodCollection["features"][number], risk: N
   });
 }
 
+function sensorMatchesInformationFocus(sensor: SensorNode, focus: InformationFocus) {
+  if (focus === "online") return sensor.connectivity !== "offline";
+  if (focus === "triggered") return sensor.signal !== "green";
+  if (focus === "offline") return sensor.connectivity === "offline";
+  return true;
+}
+
 function TrendIcon({ trend }: { trend: Trend }) {
   if (trend === "up") return <ArrowUp size={12} />;
   if (trend === "down") return <ArrowDown size={12} />;
@@ -158,13 +162,14 @@ export default function SelfCareNetworkDashboard() {
   const risks = useMemo(() => geography.features.map(riskFor), []);
   const riskByCode = useMemo(() => new Map(risks.map((risk) => [risk.code, risk])), [risks]);
   const ranked = useMemo(() => [...risks].sort((left, right) => right.score - left.score), [risks]);
+  const neighborhoodOptions = useMemo(() => [...risks].sort((left, right) => left.name.localeCompare(right.name, "pt-BR")), [risks]);
   const sensors = useMemo(() => geography.features.flatMap((feature) => sensorsFor(feature, riskByCode.get(feature.properties.code)!)), [riskByCode]);
   const sensorsById = useMemo(() => new Map(sensors.map((sensor) => [sensor.id, sensor])), [sensors]);
   const [selectedCode, setSelectedCode] = useState(ranked[0].code);
   const [selectedSensorId, setSelectedSensorId] = useState<string | null>(null);
-  const [activeRpa, setActiveRpa] = useState<number | null>(null);
-  const [diseaseFilter, setDiseaseFilter] = useState<DiseaseFilter>("all");
-  const [query, setQuery] = useState("");
+  const [draftFilters, setDraftFilters] = useState<DashboardFilters>(defaultFilters);
+  const [appliedFilters, setAppliedFilters] = useState<DashboardFilters>(defaultFilters);
+  const [informationFocus, setInformationFocus] = useState<InformationFocus>("installed");
   const [theme, setTheme] = useState<Theme>("dark");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -172,11 +177,8 @@ export default function SelfCareNetworkDashboard() {
   const [rightWidth, setRightWidth] = useState(326);
 
   const selectedRisk = riskByCode.get(selectedCode) ?? ranked[0];
-  const neighborhoodSensors = sensors.filter((sensor) => sensor.neighborhoodCode === selectedRisk.code);
-  const selectedSensor = (selectedSensorId ? sensorsById.get(selectedSensorId) : undefined) ?? neighborhoodSensors[0];
-  const onlineSensors = sensors.filter((sensor) => sensor.connectivity === "online").length;
-  const offlineSensors = sensors.filter((sensor) => sensor.connectivity === "offline").length;
-  const activeSignals = risks.filter((risk) => risk.signal !== "green").length;
+  const selectedSensor = (selectedSensorId ? sensorsById.get(selectedSensorId) : undefined)
+    ?? sensors.find((sensor) => sensor.neighborhoodCode === selectedRisk.code);
 
   const mapCollection = useMemo(() => ({
     ...geography,
@@ -190,14 +192,10 @@ export default function SelfCareNetworkDashboard() {
     })),
   }) as NeighborhoodCollection, [riskByCode]);
 
-  const filteredRanking = ranked.filter((risk) => {
-    const normalized = query.trim().toLocaleLowerCase("pt-BR");
-    const matchesQuery = !normalized
-      || risk.name.toLocaleLowerCase("pt-BR").includes(normalized)
-      || `rpa ${risk.rpa}`.includes(normalized);
-    const matchesDisease = diseaseFilter === "all" || risk.disease === diseaseFilter;
-    return matchesQuery && matchesDisease && (activeRpa === null || risk.rpa === activeRpa);
-  });
+  const filteredRanking = ranked.filter((risk) => matchesFilters(risk, appliedFilters));
+  const visibleCodes = new Set(filteredRanking.map((risk) => risk.code));
+  const visibleSensors = sensors.filter((sensor) => visibleCodes.has(sensor.neighborhoodCode));
+  const sensorHighlightMode: SensorHighlightMode = informationFocus === "installed" ? "all" : informationFocus;
 
   function selectNeighborhood(code: string) {
     setSelectedCode(code);
@@ -210,6 +208,18 @@ export default function SelfCareNetworkDashboard() {
     if (!sensor) return;
     setSelectedSensorId(sensorId);
     setSelectedCode(sensor.neighborhoodCode);
+  }
+
+  function applyFilters() {
+    setAppliedFilters(draftFilters);
+    const firstMatch = ranked.find((risk) => matchesFilters(risk, draftFilters));
+    if (firstMatch) selectNeighborhood(firstMatch.code);
+  }
+
+  function selectInformationFocus(focus: InformationFocus) {
+    setInformationFocus(focus);
+    const firstMatch = visibleSensors.find((sensor) => sensorMatchesInformationFocus(sensor, focus));
+    if (firstMatch) selectSensor(firstMatch.id);
   }
 
   function toggleTheme() {
@@ -254,32 +264,19 @@ export default function SelfCareNetworkDashboard() {
     window.addEventListener("pointerup", stop);
   }
 
-  const SelectedSignalIcon = signalMeta[selectedRisk.signal].icon;
-  const SelectedSensorIcon = sensorTypeMeta[selectedSensor.type].icon;
-
   return (
     <main className="network-app" data-theme={theme}>
       <header className="network-header">
-        <div className="network-brand" aria-label="TYDE Rede Bairros Autocuidadores">
-          <span className="network-mark"><Activity size={19} /></span>
-          <span><strong>TYDE</strong><small>Rede Bairros Autocuidadores</small></span>
-        </div>
+        <span className="header-product">Painel territorial de saúde</span>
+        <div className="network-brand" aria-label="TYDE"><span className="network-logo-image" aria-hidden="true" /></div>
         <div className="network-header-actions">
-          <span className="header-update"><Radio size={13} /> {sensors.length} sensores sincronizados</span>
+          <span className="header-update"><Radio size={13} /> 214 sensores monitorados</span>
           <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"} title={theme === "dark" ? "Tema claro" : "Tema escuro"}>
             <Sun size={16} className="theme-sun" />
             <Moon size={16} className="theme-moon" />
           </button>
         </div>
       </header>
-
-      <section className="network-kpis" aria-label="Estado geral da rede">
-        <article><span><Antenna size={14} /> Sensores instalados</span><strong>{sensors.length}</strong><small>lixo, esgoto e nível</small></article>
-        <article><span><Signal size={14} /> Sensores online</span><strong>{onlineSensors}</strong><small>{Math.round((onlineSensors / sensors.length) * 100)}% da malha</small></article>
-        <article><span><TriangleAlert size={14} /> Semáforos acionados</span><strong>{activeSignals}</strong><small>laranja, vermelho ou roxo</small></article>
-        <article><span><WifiOff size={14} /> Nós sem resposta</span><strong>{offlineSensors}</strong><small>requerem verificação</small></article>
-        <article><span><Network size={14} /> Gateways de saúde</span><strong>12</strong><small>Upinhas e USFs</small></article>
-      </section>
 
       <div
         className="network-workspace"
@@ -288,99 +285,66 @@ export default function SelfCareNetworkDashboard() {
           "--right-panel-width": rightCollapsed ? "42px" : `${rightWidth}px`,
         } as CSSProperties}
       >
-        <aside className={`priority-panel network-panel ${leftCollapsed ? "is-collapsed" : ""}`} aria-label="Lista de prioridade sanitária">
-          {leftCollapsed ? <button type="button" className="collapsed-panel-control" onClick={() => setLeftCollapsed(false)} title="Abrir lista de prioridade" aria-label="Abrir lista de prioridade"><ChevronsRight size={18} /><span>Prioridades</span></button> : <>
-          <div className="network-panel-heading"><div><span className="network-eyebrow">Propensão a sinistros</span><h1>Lista de prioridade</h1></div><button type="button" className="panel-collapse-button" onClick={() => setLeftCollapsed(true)} title="Fechar lista de prioridade" aria-label="Fechar lista de prioridade"><ChevronsLeft size={17} /></button></div>
-          <label className="network-search"><Search size={14} /><span className="sr-only">Buscar bairro ou RPA</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar bairro ou RPA" /></label>
-          <div className="disease-filter" role="group" aria-label="Filtrar por risco sanitário">
-            <button className={diseaseFilter === "all" ? "active" : ""} onClick={() => setDiseaseFilter("all")}>Todos</button>
-            <button className={diseaseFilter === "arbovirus" ? "active" : ""} onClick={() => setDiseaseFilter("arbovirus")}>Arboviroses</button>
-            <button className={diseaseFilter === "leptospirosis" ? "active" : ""} onClick={() => setDiseaseFilter("leptospirosis")}>Leptospirose</button>
-            <button className={diseaseFilter === "dda" ? "active" : ""} onClick={() => setDiseaseFilter("dda")}>DDA</button>
-          </div>
-          <div className="network-rpa-filter" role="group" aria-label="Filtrar por RPA">
-            <button className={activeRpa === null ? "active" : ""} onClick={() => setActiveRpa(null)}>Todas</button>
-            {[1, 2, 3, 4, 5, 6].map((rpa) => <button key={rpa} className={activeRpa === rpa ? "active" : ""} onClick={() => setActiveRpa(activeRpa === rpa ? null : rpa)}>RPA {rpa}</button>)}
-          </div>
-          <div className="priority-columns"><span># · Bairro</span><span>Propensão</span></div>
-          <div className="priority-list">
-            {filteredRanking.map((risk) => {
-              const position = ranked.findIndex((item) => item.code === risk.code) + 1;
-              const meta = severityMeta[risk.severity];
-              return <button key={risk.code} className={selectedCode === risk.code ? "active" : ""} onClick={() => selectNeighborhood(risk.code)}>
-                <b>{position}</b><i style={{ background: meta.color }} /><span><strong>{risk.name}</strong><small>RPA {risk.rpa} · Severidade {meta.label.toLowerCase()}</small></span>
-                <span className={`priority-trend trend-${risk.trend}`}><TrendIcon trend={risk.trend} /><small>{risk.variation > 0 ? "+" : ""}{risk.variation.toFixed(1)}%</small></span><em>{risk.score}</em>
-              </button>;
-            })}
-          </div>
-          <p className="priority-note">Ranking: marcadores 35% · histórico epidemiológico 25% · ameaça climática 20% · condição hidrológica 20%.</p>
+        <aside className={`filter-panel network-panel ${leftCollapsed ? "is-collapsed" : ""}`} aria-label="Filtros territoriais">
+          {leftCollapsed ? <button type="button" className="collapsed-panel-control" onClick={() => setLeftCollapsed(false)} title="Abrir filtros" aria-label="Abrir filtros"><ChevronsRight size={18} /><span>Filtros</span></button> : <>
+            <div className="network-panel-heading"><div><span className="network-eyebrow">Refinar mapa</span><h1>Filtros</h1></div><button type="button" className="panel-collapse-button" onClick={() => setLeftCollapsed(true)} title="Fechar filtros" aria-label="Fechar filtros"><ChevronsLeft size={17} /></button></div>
+            <form className="filter-form" onSubmit={(event) => { event.preventDefault(); applyFilters(); }}>
+              <label className="filter-field"><span>Bairro</span><span className="filter-select"><select value={draftFilters.neighborhoodCode} onChange={(event) => setDraftFilters((current) => ({ ...current, neighborhoodCode: event.target.value }))}><option value="all">Todos os bairros</option>{neighborhoodOptions.map((risk) => <option value={risk.code} key={risk.code}>{risk.name}</option>)}</select><ChevronDown size={15} /></span></label>
+              <label className="filter-field"><span>Doença</span><span className="filter-select"><select value={draftFilters.disease} onChange={(event) => setDraftFilters((current) => ({ ...current, disease: event.target.value as DiseaseFilter }))}><option value="all">Todas as situações</option><option value="arbovirus">Arboviroses</option><option value="leptospirosis">Leptospirose</option><option value="dda">Doenças diarreicas</option></select><ChevronDown size={15} /></span></label>
+              <label className="filter-field"><span>Marcador</span><span className="filter-select"><select value={draftFilters.marker} onChange={(event) => setDraftFilters((current) => ({ ...current, marker: event.target.value as MarkerFilter }))}><option value="all">Todas as severidades</option><option value="severe">Grave</option><option value="moderate">Moderada</option><option value="light">Leve</option></select><ChevronDown size={15} /></span></label>
+              <div className="filter-summary"><span>Resultado atual</span><strong>{filteredRanking.length} bairros</strong></div>
+              <button type="submit" className="filter-submit"><Search size={16} /> Aplicar filtros</button>
+            </form>
           </>}
         </aside>
 
-        <div className={`panel-resizer panel-resizer-left ${leftCollapsed ? "is-hidden" : ""}`} onPointerDown={(event) => startResize("left", event)} role="separator" aria-orientation="vertical" aria-label="Redimensionar lista de prioridade"><GripVertical size={13} /></div>
+        <div className={`panel-resizer panel-resizer-left ${leftCollapsed ? "is-hidden" : ""}`} onPointerDown={(event) => startResize("left", event)} role="separator" aria-orientation="vertical" aria-label="Redimensionar filtros"><GripVertical size={13} /></div>
 
-        <section className="sensor-map-panel network-panel" aria-labelledby="sensor-map-title">
-          <div className="sensor-map-header">
-            <div><span className="network-eyebrow">Visão integrada</span><h2 id="sensor-map-title">Rede de sensores e Semáforo de Saúde Única</h2></div>
-            <div className="map-network-status"><i /><span><strong>{sensors.length} nós</strong><small>atualização contínua</small></span></div>
-          </div>
-          <InteractiveMap
-            collection={mapCollection}
-            sensors={sensors}
-            selectedCode={selectedCode}
-            selectedSensorId={selectedSensor?.id ?? null}
-            highlightedRpa={activeRpa}
-            theme={theme}
-            onSelect={selectNeighborhood}
-            onSensorSelect={selectSensor}
-          />
-          <div className="health-signal-legend" aria-label="Legenda de severidade dos marcadores">
-            {(["severe", "moderate", "light"] as Severity[]).map((severity) => <span key={severity}><i style={{ background: severityMeta[severity].color }} />{severityMeta[severity].label}</span>)}
-            <b><span className="offline-marker" /> Sensor offline</b>
-          </div>
-        </section>
-
-        <div className={`panel-resizer panel-resizer-right ${rightCollapsed ? "is-hidden" : ""}`} onPointerDown={(event) => startResize("right", event)} role="separator" aria-orientation="vertical" aria-label="Redimensionar painel de sensores"><GripVertical size={13} /></div>
-
-        <aside className={`sensor-context-panel network-panel ${rightCollapsed ? "is-collapsed" : ""}`} aria-label="Estado do sensor e do bairro selecionado">
-          {rightCollapsed ? <button type="button" className="collapsed-panel-control" onClick={() => setRightCollapsed(false)} title="Abrir painel de sensores" aria-label="Abrir painel de sensores"><ChevronsLeft size={18} /><span>Sensores</span></button> : <>
-          <section className="street-light-status" style={{ "--signal-color": signalMeta[selectedRisk.signal].color } as CSSProperties}>
-            <div className="street-light-heading"><span>Semáforo do bairro</span><span className="rpa-label">RPA {selectedRisk.rpa}</span><button type="button" className="panel-collapse-button" onClick={() => setRightCollapsed(true)} title="Fechar painel de sensores" aria-label="Fechar painel de sensores"><ChevronsRight size={17} /></button></div>
-            <div className="street-light-main"><span className={`street-light signal-${selectedRisk.signal}`}><i /><i /><i /><i /></span><div><small>{selectedRisk.name}</small><h2>{signalMeta[selectedRisk.signal].label}</h2><p>{signalMeta[selectedRisk.signal].disease}</p></div></div>
-            <div className="street-light-score"><SelectedSignalIcon size={15} /><span>Propensão sanitária</span><strong>{selectedRisk.score}/100</strong></div>
+        <div className="map-information-column">
+          <section className="sensor-map-panel network-panel" aria-labelledby="sensor-map-title">
+            <div className="sensor-map-header">
+              <div><span className="network-eyebrow">Mapa territorial</span><h2 id="sensor-map-title">Rede de sensores do Recife</h2></div>
+              <div className="map-network-status"><i /><span><strong>{selectedRisk.name}</strong><small>RPA {selectedRisk.rpa} · prioridade {selectedRisk.score}</small></span></div>
+            </div>
+            <InteractiveMap collection={mapCollection} sensors={visibleSensors} selectedCode={selectedCode} selectedSensorId={selectedSensor?.id ?? null} sensorHighlightMode={sensorHighlightMode} highlightedRpa={null} theme={theme} onSelect={selectNeighborhood} onSensorSelect={selectSensor} />
+            <div className="health-signal-legend" aria-label="Legenda de severidade dos marcadores">
+              {(["severe", "moderate", "light"] as Severity[]).map((severity) => <span key={severity}><i style={{ background: severityMeta[severity].color }} />{severityMeta[severity].label}</span>)}
+              <b><span className="offline-marker" /> Sensor offline</b>
+            </div>
           </section>
 
-          <section className="selected-sensor-card">
-            <div className="context-section-title"><span><Radio size={14} /> Nó selecionado</span><span className={`connectivity connectivity-${selectedSensor.connectivity}`}>{selectedSensor.connectivity}</span></div>
-            <div className="sensor-identity"><span><SelectedSensorIcon size={17} /></span><div><strong>{selectedSensor.id}</strong><small>{sensorTypeMeta[selectedSensor.type].label}</small></div></div>
-            <div className="sensor-reading-grid"><div><span>Leitura</span><strong>{selectedSensor.reading}<small>{selectedSensor.unit}</small></strong></div><div><span>Bateria</span><strong>{selectedSensor.battery}<small>%</small></strong></div><div><span>Último pacote</span><strong>{selectedSensor.lastSeen}</strong></div></div>
-            <div className="mesh-path"><Antenna size={13} /><span>Poste local</span><i /><span>Mesh LoRa</span><i /><span>Gateway USF</span></div>
+          <section className="network-information" aria-label="Informações da rede">
+            <div className="information-heading">Informações</div>
+            <div className="information-grid">
+              <button type="button" className={`information-card ${informationFocus === "installed" ? "active" : ""}`} onClick={() => selectInformationFocus("installed")} aria-pressed={informationFocus === "installed"}><Antenna size={16} /><span>Sensores instalados</span><strong>214</strong><small>lixo, esgoto e nível</small></button>
+              <button type="button" className={`information-card ${informationFocus === "online" ? "active" : ""}`} onClick={() => selectInformationFocus("online")} aria-pressed={informationFocus === "online"}><Signal size={16} /><span>Sensores online</span><strong>190</strong><small>89% da malha</small></button>
+              <button type="button" className={`information-card ${informationFocus === "triggered" ? "active" : ""}`} onClick={() => selectInformationFocus("triggered")} aria-pressed={informationFocus === "triggered"}><TriangleAlert size={16} /><span>Semáforos acionados</span><strong>84</strong><small>laranja, vermelho ou roxo</small></button>
+              <button type="button" className={`information-card ${informationFocus === "offline" ? "active" : ""}`} onClick={() => selectInformationFocus("offline")} aria-pressed={informationFocus === "offline"}><WifiOff size={16} /><span>Nós sem resposta</span><strong>14</strong></button>
+            </div>
           </section>
+        </div>
 
-          <section className="local-sensor-list">
-            <div className="context-section-title"><span><Layers3 size={14} /> Sensores no bairro</span><small>{neighborhoodSensors.length} nós</small></div>
-            <div>{neighborhoodSensors.map((sensor) => {
-              const Icon = sensorTypeMeta[sensor.type].icon;
-              return <button key={sensor.id} className={selectedSensor.id === sensor.id ? "active" : ""} onClick={() => selectSensor(sensor.id)}><i style={{ background: severityMeta[sensor.severity].color }} /><span><Icon size={13} /><strong>{sensorTypeMeta[sensor.type].label}</strong><small>{sensor.id} · {severityMeta[sensor.severity].label}</small></span><b>{sensor.reading}{sensor.unit}</b></button>;
-            })}</div>
-          </section>
+        <div className={`panel-resizer panel-resizer-right ${rightCollapsed ? "is-hidden" : ""}`} onPointerDown={(event) => startResize("right", event)} role="separator" aria-orientation="vertical" aria-label="Redimensionar prioridades"><GripVertical size={13} /></div>
 
-          <section className="trigger-factors">
-            <div className="context-section-title"><span><TriangleAlert size={14} /> Gatilhos combinados</span><small>protótipo</small></div>
-            {([
-              ["Severidade dos marcadores", selectedRisk.markerPressure, Gauge],
-              ["Histórico epidemiológico", selectedRisk.epidemiologicalHistory, Activity],
-              ["Ameaça climática", selectedRisk.climateThreat, CloudRain],
-              ["Condição hidrológica", selectedRisk.hydrologicalCondition, Waves],
-            ] as const).map(([label, value, Icon]) => <div className="trigger-row" key={label}><Icon size={12} /><span>{label}</span><div><i style={{ width: `${value}%` }} /></div><strong>{value}</strong></div>)}
-          </section>
-
-          <section className="network-governance"><div><Network size={14} /><span><strong>Dados micro + macro</strong><small>Atualização demonstrativa · há 3 min</small></span></div><p>Leituras de rua via ESP32/LoRa cruzadas com APAC, tábua de marés e histórico territorial do e-SUS.</p></section>
+        <aside className={`priority-panel network-panel ${rightCollapsed ? "is-collapsed" : ""}`} aria-label="Prioridade de atenção">
+          {rightCollapsed ? <button type="button" className="collapsed-panel-control" onClick={() => setRightCollapsed(false)} title="Abrir prioridades" aria-label="Abrir prioridades"><ChevronsLeft size={18} /><span>Prioridade</span></button> : <>
+            <div className="network-panel-heading"><div><span className="network-eyebrow">Ranking territorial</span><h2>Prioridade de atenção</h2></div><button type="button" className="panel-collapse-button" onClick={() => setRightCollapsed(true)} title="Fechar prioridades" aria-label="Fechar prioridades"><ChevronsRight size={17} /></button></div>
+            <div className="priority-columns"><span># · Bairro</span><span>Índice</span></div>
+            <div className="priority-list">
+              {filteredRanking.map((risk) => {
+                const position = ranked.findIndex((item) => item.code === risk.code) + 1;
+                const meta = severityMeta[risk.severity];
+                return <button key={risk.code} className={selectedCode === risk.code ? "active" : ""} onClick={() => selectNeighborhood(risk.code)}>
+                  <b>{position}</b><i style={{ background: meta.color }} /><span><strong>{risk.name}</strong><small>RPA {risk.rpa} · {signalMeta[risk.signal].shortLabel}</small></span>
+                  <span className={`priority-trend trend-${risk.trend}`}><TrendIcon trend={risk.trend} /><small>{risk.variation > 0 ? "+" : ""}{risk.variation.toFixed(1)}%</small></span><em>{risk.score}</em>
+                </button>;
+              })}
+              {filteredRanking.length === 0 && <div className="priority-empty"><Search size={18} /><strong>Nenhum bairro encontrado</strong><span>Altere os filtros e tente novamente.</span></div>}
+            </div>
+            <p className="priority-note">Marcadores 35% · histórico epidemiológico 25% · ameaça climática 20% · condição hidrológica 20%.</p>
           </>}
         </aside>
       </div>
-
-      <div className="network-disclaimer"><BatteryMedium size={12} /> Valores de sensores e propensão são demonstrativos; limites dos bairros são oficiais.</div>
     </main>
   );
 }

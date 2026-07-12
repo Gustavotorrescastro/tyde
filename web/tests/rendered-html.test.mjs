@@ -51,14 +51,18 @@ test("renderiza a Rede Bairros Autocuidadores", async () => {
 
   const html = await response.text();
   assert.match(html, /<title>[^<]*Recife[^<]*<\/title>/i);
-  assert.match(html, /Rede Bairros Autocuidadores/i);
-  assert.match(html, /Lista de prioridade/i);
-  assert.match(html, /Rede de sensores e Semáforo de Saúde Única/i);
+  assert.match(html, /Painel territorial de saúde/i);
+  assert.match(html, /Prioridade de atenção/i);
+  assert.match(html, /Rede de sensores do Recife/i);
+  assert.match(html, /Sensores instalados[\s\S]*214/i);
+  assert.match(html, /Sensores online[\s\S]*190/i);
+  assert.match(html, /Semáforos acionados[\s\S]*84/i);
+  assert.match(html, /Nós sem resposta[\s\S]*14/i);
+  assert.match(html, /information-card/i);
+  assert.match(html, /aria-pressed="true"/i);
   assert.match(html, /Arboviroses/i);
   assert.match(html, /Leptospirose/i);
-  assert.match(html, /DDA/i);
-  assert.match(html, /APAC/i);
-  assert.match(html, /e-SUS/i);
+  assert.match(html, /Doenças diarreicas/i);
   assert.match(html, /Grave/i);
   assert.match(html, /Moderada/i);
   assert.match(html, /Leve/i);
@@ -116,8 +120,11 @@ test("mantem mapa navegável, sensores e prioridade sanitária", async () => {
 
   assert.match(page, /recife-neighborhoods\.json/);
   assert.match(page, /sensorsFor/);
-  assert.match(page, /Lista de prioridade/);
-  assert.match(page, /Semáforo de Saúde Única/);
+  assert.match(page, /Prioridade de atenção/);
+  assert.match(page, /Semáforos acionados/);
+  assert.match(page, /selectInformationFocus/);
+  assert.match(page, /sensorMatchesInformationFocus/);
+  assert.match(page, /sensorHighlightMode/);
   assert.match(page, /markerPressure/);
   assert.match(page, /epidemiologicalHistory/);
   assert.match(page, /climateThreat/);
@@ -127,13 +134,17 @@ test("mantem mapa navegável, sensores e prioridade sanitária", async () => {
   assert.match(page, /startViewTransition/);
   assert.match(globalStyles, /color: var\(--ink\); background: var\(--canvas\)/);
   assert.match(globalStyles, /@keyframes theme-reveal/);
-  assert.match(page, /Lixo e obstrução/);
-  assert.match(page, /Saneamento e esgoto/);
+  assert.match(page, /Todos os bairros/);
+  assert.match(page, /Todas as severidades/);
+  assert.match(globalStyles, /tyde-logo\.png/);
   assert.match(packageJson, /maplibre-gl/);
   assert.match(mapComponent, /maplibre-gl/);
   assert.match(mapComponent, /sensorsGeoJson/);
   assert.match(mapComponent, /severityColorExpression/);
   assert.match(mapComponent, /sensorColorExpression/);
+  assert.match(mapComponent, /SensorHighlightMode/);
+  assert.match(mapComponent, /sensorHighlightExpression/);
+  assert.match(mapComponent, /sensorOpacityExpression/);
   assert.match(mapComponent, /priorityScore/);
   assert.match(mapComponent, /prioritySeverity/);
   assert.match(mapComponent, /light-basemap/);
@@ -142,10 +153,13 @@ test("mantem mapa navegável, sensores e prioridade sanitária", async () => {
   assert.match(mapComponent, /maxBounds:\s*recifeMaxBounds/);
   assert.match(mapComponent, /fitBounds\(recifeBounds/);
   assert.match(globalStyles, /\.health-signal-legend/);
-  assert.match(globalStyles, /\.street-light/);
+  assert.match(globalStyles, /\.filter-select/);
+  assert.match(globalStyles, /\.network-information/);
+  assert.match(globalStyles, /\.information-card\.active/);
   assert.match(globalStyles, /\.panel-resizer/);
   assert.match(globalStyles, /data-theme="light"/);
-  assert.match(globalStyles, /@keyframes radar-rotate/);
+  assert.doesNotMatch(globalStyles, /radar-rotate|map-radar-sweep/);
+  assert.doesNotMatch(mapComponent, /map-radar-sweep/);
   assert.match(globalStyles, /prefers-reduced-motion:\s*reduce/);
   assert.equal(packageConfig.scripts["data:sync"], "npm run data:territory");
   assert.equal(packageConfig.scripts["data:epidemiology"], "node scripts/sync-epidemiology.mjs");
@@ -172,4 +186,5 @@ test("mantem mapa navegável, sensores e prioridade sanitária", async () => {
   assert.doesNotMatch(territorialCode, /manager-ai|submitChat|chatMessages|Linha do tempo/i);
 
   await access(new URL("../public/og-recife.png", import.meta.url));
+  await access(new URL("../public/tyde-logo.png", import.meta.url));
 });

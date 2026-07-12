@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 
 export type HealthSignal = "green" | "orange" | "red" | "purple";
 export type Severity = "light" | "moderate" | "severe";
+export type SensorHighlightMode = "all" | "online" | "triggered" | "offline";
 
 export type NeighborhoodProperties = {
   code: string;
@@ -46,6 +47,7 @@ type SensorMapProps = {
   sensors: SensorNode[];
   selectedCode: string;
   selectedSensorId: string | null;
+  sensorHighlightMode: SensorHighlightMode;
   highlightedRpa: number | null;
   theme: "dark" | "light";
   onSelect: (code: string) => void;
@@ -67,6 +69,49 @@ const sensorColorExpression: ExpressionSpecification = [
   "moderate", "#F59E0B",
   "#22C55E",
 ];
+
+function sensorHighlightExpression(mode: SensorHighlightMode): ExpressionSpecification {
+  if (mode === "online") return ["!=", ["get", "connectivity"], "offline"];
+  if (mode === "triggered") return ["match", ["get", "signal"], ["orange", "red", "purple"], true, false];
+  if (mode === "offline") return ["==", ["get", "connectivity"], "offline"];
+  return ["==", 1, 1];
+}
+
+function sensorHaloOpacityExpression(mode: SensorHighlightMode): number | ExpressionSpecification {
+  if (mode === "all") return .16;
+  return ["case", sensorHighlightExpression(mode), .38, .035];
+}
+
+function sensorRadiusExpression(mode: SensorHighlightMode): ExpressionSpecification {
+  const base: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 10, 3.7, 15, 7];
+  if (mode === "all") return base;
+  return [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    10,
+    ["case", sensorHighlightExpression(mode), 5.2, 2.4],
+    15,
+    ["case", sensorHighlightExpression(mode), 9.2, 4.2],
+  ];
+}
+
+function sensorOpacityExpression(mode: SensorHighlightMode): ExpressionSpecification {
+  if (mode === "all") return ["case", ["==", ["get", "connectivity"], "offline"], .35, 1];
+  return ["case", sensorHighlightExpression(mode), .96, .14];
+}
+
+function sensorStrokeColorExpression(mode: SensorHighlightMode, selectedSensorId: string | null): ExpressionSpecification {
+  if (mode === "all") {
+    return ["case", ["==", ["get", "id"], selectedSensorId ?? ""], "#FFFFFF", "rgba(255,255,255,.82)"];
+  }
+  return ["case", ["==", ["get", "id"], selectedSensorId ?? ""], "#FFFFFF", sensorHighlightExpression(mode), "#67E8F9", "rgba(255,255,255,.35)"];
+}
+
+function sensorStrokeWidthExpression(mode: SensorHighlightMode, selectedSensorId: string | null): ExpressionSpecification {
+  if (mode === "all") return ["case", ["==", ["get", "id"], selectedSensorId ?? ""], 3, 1.3];
+  return ["case", ["==", ["get", "id"], selectedSensorId ?? ""], 3.2, sensorHighlightExpression(mode), 2.1, .9];
+}
 
 const mapStyle: StyleSpecification = {
   version: 8,
@@ -186,6 +231,7 @@ export default function InteractiveMap({
   sensors,
   selectedCode,
   selectedSensorId,
+  sensorHighlightMode,
   highlightedRpa,
   theme,
   onSelect,
@@ -198,6 +244,7 @@ export default function InteractiveMap({
   const sensorsRef = useRef(sensors);
   const selectedCodeRef = useRef(selectedCode);
   const selectedSensorRef = useRef(selectedSensorId);
+  const sensorHighlightModeRef = useRef(sensorHighlightMode);
   const highlightedRpaRef = useRef(highlightedRpa);
   const onSelectRef = useRef(onSelect);
   const onSensorSelectRef = useRef(onSensorSelect);
@@ -207,6 +254,7 @@ export default function InteractiveMap({
   useEffect(() => { sensorsRef.current = sensors; }, [sensors]);
   useEffect(() => { selectedCodeRef.current = selectedCode; }, [selectedCode]);
   useEffect(() => { selectedSensorRef.current = selectedSensorId; }, [selectedSensorId]);
+  useEffect(() => { sensorHighlightModeRef.current = sensorHighlightMode; }, [sensorHighlightMode]);
   useEffect(() => { highlightedRpaRef.current = highlightedRpa; }, [highlightedRpa]);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
   useEffect(() => { onSensorSelectRef.current = onSensorSelect; }, [onSensorSelect]);
@@ -283,18 +331,18 @@ export default function InteractiveMap({
           id: "sensor-halo",
           type: "circle",
           source: "sensors",
-          paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 8, 15, 15], "circle-color": sensorColorExpression, "circle-opacity": .16, "circle-blur": .25 },
+          paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 8, 15, 15], "circle-color": sensorColorExpression, "circle-opacity": sensorHaloOpacityExpression(sensorHighlightModeRef.current), "circle-blur": .25 },
         });
         map.addLayer({
           id: "sensor-markers",
           type: "circle",
           source: "sensors",
           paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3.7, 15, 7],
+            "circle-radius": sensorRadiusExpression(sensorHighlightModeRef.current),
             "circle-color": sensorColorExpression,
-            "circle-opacity": ["case", ["==", ["get", "connectivity"], "offline"], .35, 1],
-            "circle-stroke-color": ["case", ["==", ["get", "id"], selectedSensorRef.current ?? ""], "#FFFFFF", "rgba(255,255,255,.82)"],
-            "circle-stroke-width": ["case", ["==", ["get", "id"], selectedSensorRef.current ?? ""], 3, 1.3],
+            "circle-opacity": sensorOpacityExpression(sensorHighlightModeRef.current),
+            "circle-stroke-color": sensorStrokeColorExpression(sensorHighlightModeRef.current, selectedSensorRef.current),
+            "circle-stroke-width": sensorStrokeWidthExpression(sensorHighlightModeRef.current, selectedSensorRef.current),
           },
         });
 
@@ -380,9 +428,12 @@ export default function InteractiveMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    map.setPaintProperty("sensor-markers", "circle-stroke-color", ["case", ["==", ["get", "id"], selectedSensorId ?? ""], "#FFFFFF", "rgba(255,255,255,.82)"]);
-    map.setPaintProperty("sensor-markers", "circle-stroke-width", ["case", ["==", ["get", "id"], selectedSensorId ?? ""], 3, 1.3]);
-  }, [ready, selectedSensorId]);
+    map.setPaintProperty("sensor-halo", "circle-opacity", sensorHaloOpacityExpression(sensorHighlightMode));
+    map.setPaintProperty("sensor-markers", "circle-radius", sensorRadiusExpression(sensorHighlightMode));
+    map.setPaintProperty("sensor-markers", "circle-opacity", sensorOpacityExpression(sensorHighlightMode));
+    map.setPaintProperty("sensor-markers", "circle-stroke-color", sensorStrokeColorExpression(sensorHighlightMode, selectedSensorId));
+    map.setPaintProperty("sensor-markers", "circle-stroke-width", sensorStrokeWidthExpression(sensorHighlightMode, selectedSensorId));
+  }, [ready, selectedSensorId, sensorHighlightMode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -404,7 +455,6 @@ export default function InteractiveMap({
   return (
     <div className="interactive-map" data-testid="sensor-map" aria-busy={!ready} aria-label="Mapa da rede de sensores dos bairros do Recife">
       <div ref={containerRef} className="map-canvas" />
-      <div className="map-radar-sweep" aria-hidden="true" />
       <div className="map-controls" aria-label="Controles do mapa">
         <button type="button" onClick={() => mapRef.current?.zoomIn({ duration: cameraDuration(260) })} aria-label="Aumentar zoom" title="Aumentar zoom" disabled={!ready}><Plus size={17} /></button>
         <button type="button" onClick={() => mapRef.current?.zoomOut({ duration: cameraDuration(260) })} aria-label="Diminuir zoom" title="Diminuir zoom" disabled={!ready}><Minus size={17} /></button>
