@@ -9,6 +9,8 @@ Painel territorial que padroniza quatro indicadores para os 94 bairros oficiais 
 
 O mapa usa as cores exclusivamente para faixas de cobertura de saneamento. A aplicação não atribui doença, diagnóstico ou risco epidemiológico atual a um bairro.
 
+O painel lateral também oferece um ranking de prioridade operacional relativa, com fórmula e pesos visíveis, além da ficha detalhada do bairro. A maré municipal é mostrada como contexto e não altera a ordenação.
+
 ## Fontes e escala
 
 - saneamento: Censo Demográfico 2022 do IBGE, em escala de bairro;
@@ -41,9 +43,11 @@ npm test
 
 - `web/app/page.tsx`: seleção e ficha padronizada do bairro;
 - `web/app/components/InteractiveMap.tsx`: mapa, camadas e pop-up dos quatro indicadores;
+- `web/app/components/PriorityRanking.tsx`: ranking interativo e metodologia resumida;
 - `web/app/recife-neighborhoods.json`: GeoJSON dos 94 bairros;
 - `web/app/neighborhood-context.json`: fotografia versionada dos indicadores por bairro;
 - `web/app/tide-2026.json`: eventos oficiais de maré extraídos da tábua do CHM;
 - `web/scripts/sync-neighborhood-context.mjs`: sincronização, validação e agregação das fontes;
 - `web/scripts/extract-tide-table.py`: extrator verificável da tábua anual de maré;
+- `web/lib/priority-ranking.js`: cálculo versionado do índice operacional;
 - `web/tests`: contratos de dados, regressões e renderização.

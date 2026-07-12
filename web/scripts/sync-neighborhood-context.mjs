@@ -168,16 +168,21 @@ function idwRainfall(center, stations) {
       nearestStation: nearest[0].name,
       nearestDistanceKm: Number(nearest[0].distanceKm.toFixed(2)),
       stationsUsed: [nearest[0].name],
+      oldestObservedAt: nearest[0].observedAt,
+      observedAt: nearest[0].observedAt,
     };
   }
   const weighted = nearest.map((station) => ({ ...station, weight: 1 / Math.max(station.distanceKm, 0.1) ** 2 }));
   const weightTotal = weighted.reduce((total, station) => total + station.weight, 0);
   const rainfall = weighted.reduce((total, station) => total + station.rainfall24hMm * station.weight, 0) / weightTotal;
+  const observationTimes = nearest.map((station) => station.observedAt).sort();
   return {
     rainfall24hMm: Number(rainfall.toFixed(1)),
     nearestStation: nearest[0].name,
     nearestDistanceKm: Number(nearest[0].distanceKm.toFixed(2)),
     stationsUsed: nearest.map((station) => station.name),
+    oldestObservedAt: observationTimes[0],
+    observedAt: observationTimes.at(-1),
   };
 }
 
@@ -345,7 +350,6 @@ const neighborhoods = geography.features.map((feature) => {
     ? Number(((totalRecords / YEARS.length / population) * 100_000).toFixed(1))
     : null;
   const rainfall = idwRainfall(featureCenter(feature), stations);
-  const latestStationObservation = stations.reduce((latest, station) => station.observedAt > latest ? station.observedAt : latest, "");
   return {
     code: feature.properties.code,
     name: feature.properties.name,
@@ -359,7 +363,6 @@ const neighborhoods = geography.features.map((feature) => {
     rainfall: {
       ...rainfall,
       status: "LIVE",
-      observedAt: latestStationObservation,
       granularity: "NEIGHBORHOOD_INTERPOLATION",
       method: "IDW p=2 das quatro estações válidas mais próximas",
     },

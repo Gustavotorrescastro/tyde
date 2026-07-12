@@ -58,8 +58,12 @@ test("renderiza a ficha padronizada dos bairros sem atribuição sintética de d
   assert.match(html, /As cores do mapa representam somente faixas de cobertura de saneamento/i);
   assert.match(html, /não atribuem doença nem diagnóstico/i);
   assert.match(html, /Porto do Recife/i);
-  assert.match(html, /Zika 2021 não foi computada/i);
-  assert.match(html, /Fontes e rastreabilidade/i);
+  assert.match(html, /Ranking de prioridades/i);
+  assert.match(html, /Selecionado no ranking/i);
+  assert.match(html, /Contexto municipal/i);
+  assert.match(html, /não altera a ordem/i);
+  assert.match(html, /Triagem operacional relativa/i);
+  assert.match(html, /data-testid="priority-ranking"/i);
   assert.doesNotMatch(html, /Leptospirose|Doenças diarreicas|Semáforos acionados|214 sensores|190 sensores/i);
   assert.doesNotMatch(html, /Prioridade de atenção|risco atual de [^<]+/i);
 });
@@ -117,6 +121,8 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(page, /tide-2026\.json/);
   assert.match(page, /coverageBandFor/);
   assert.match(page, /tideAt/);
+  assert.match(page, /buildPriorityRanking/);
+  assert.match(page, /PriorityRanking/);
   assert.match(page, /startResize/);
   assert.match(page, /toggleTheme/);
   assert.match(page, /startViewTransition/);
@@ -133,6 +139,8 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(mapComponent, /fitBounds\(recifeBounds/);
   assert.match(globalStyles, /\.indicator-legend/);
   assert.match(globalStyles, /\.context-metric-card/);
+  assert.match(globalStyles, /\.priority-ranking/);
+  assert.match(globalStyles, /\.context-panel-tabs/);
   assert.match(globalStyles, /\.data-gap/);
   assert.match(globalStyles, /data-theme="light"/);
   assert.match(globalStyles, /prefers-reduced-motion:\s*reduce/);

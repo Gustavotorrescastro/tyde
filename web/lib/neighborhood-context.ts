@@ -19,6 +19,7 @@ export type NeighborhoodContext = {
     nearestStation: string;
     nearestDistanceKm: number;
     stationsUsed: string[];
+    oldestObservedAt: string;
     status: "LIVE";
     observedAt: string;
     granularity: "NEIGHBORHOOD_INTERPOLATION";

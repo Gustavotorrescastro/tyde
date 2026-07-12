@@ -8,9 +8,11 @@ import {
   Database,
   Droplets,
   ExternalLink,
+  FileText,
   GripVertical,
   History,
   Info,
+  ListOrdered,
   MapPin,
   Moon,
   Radio,
@@ -20,6 +22,7 @@ import {
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import InteractiveMap, { type NeighborhoodCollection } from "./components/InteractiveMap";
+import { PriorityRanking } from "./components/PriorityRanking";
 import NeighborhoodContextJson from "./neighborhood-context.json";
 import RecifeGeometry from "./recife-neighborhoods.json";
 import Tide2026Json from "./tide-2026.json";
@@ -30,8 +33,10 @@ import {
   type NeighborhoodContextDataset,
   type TideDataset,
 } from "../lib/neighborhood-context";
+import { buildPriorityRanking } from "../lib/priority-ranking.js";
 
 type Theme = "dark" | "light";
+type RightPanelView = "ranking" | "details";
 
 const contextData = NeighborhoodContextJson as unknown as NeighborhoodContextDataset;
 const tideData = Tide2026Json as unknown as TideDataset;
@@ -39,6 +44,8 @@ const geography = RecifeGeometry as unknown as NeighborhoodCollection;
 const tideSnapshot = tideAt(contextData.metadata.generatedAt, tideData.events);
 const defaultNeighborhood = contextData.neighborhoods.find((item) => item.name === "Boa Viagem")
   ?? contextData.neighborhoods[0];
+const priorityRanking = buildPriorityRanking(contextData.neighborhoods);
+const priorityByCode = new Map(priorityRanking.map((item) => [item.code, item]));
 
 const coverageMeta: Record<CoverageBand, { label: string; range: string; color: string }> = {
   high: { label: "Cobertura alta", range: "≥ 90%", color: "#0E9F6E" },
@@ -76,6 +83,7 @@ export default function NeighborhoodIndicatorsDashboard() {
   const [theme, setTheme] = useState<Theme>("dark");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [rightPanelView, setRightPanelView] = useState<RightPanelView>("ranking");
   const [leftWidth, setLeftWidth] = useState(286);
   const [rightWidth, setRightWidth] = useState(382);
 
@@ -88,6 +96,7 @@ export default function NeighborhoodIndicatorsDashboard() {
     [],
   );
   const selected = neighborhoodByCode.get(selectedCode) ?? defaultNeighborhood;
+  const selectedPriority = priorityByCode.get(selected.code) ?? priorityRanking[0];
 
   const mapCollection = useMemo(() => ({
     ...geography,
@@ -218,7 +227,7 @@ export default function NeighborhoodIndicatorsDashboard() {
           <section className="sensor-map-panel network-panel" aria-labelledby="context-map-title">
             <div className="sensor-map-header">
               <div><span className="network-eyebrow">Cobertura de saneamento</span><h2 id="context-map-title">Indicadores dos bairros do Recife</h2></div>
-              <div className="map-network-status"><i /><span><strong>{selected.name}</strong><small>ficha com fontes e escala declaradas</small></span></div>
+              <div className="map-network-status"><i /><span><strong>{selected.name}</strong><small>prioridade relativa #{selectedPriority.position} · índice {selectedPriority.priorityScore}/100</small></span></div>
             </div>
             <InteractiveMap collection={mapCollection} selectedCode={selected.code} theme={theme} onSelect={setSelectedCode} />
             <div className="indicator-legend" aria-label="Legenda do índice de saneamento básico">
@@ -239,17 +248,27 @@ export default function NeighborhoodIndicatorsDashboard() {
           </section>
         </div>
 
-        <div className={`panel-resizer panel-resizer-right ${rightCollapsed ? "is-hidden" : ""}`} onPointerDown={(event) => startResize("right", event)} role="separator" aria-orientation="vertical" aria-label="Redimensionar ficha do bairro"><GripVertical size={13} /></div>
+        <div className={`panel-resizer panel-resizer-right ${rightCollapsed ? "is-hidden" : ""}`} onPointerDown={(event) => startResize("right", event)} role="separator" aria-orientation="vertical" aria-label="Redimensionar painel de prioridades"><GripVertical size={13} /></div>
 
-        <aside className={`context-panel priority-panel network-panel ${rightCollapsed ? "is-collapsed" : ""}`} aria-label={`Ficha padronizada de ${selected.name}`}>
+        <aside className={`context-panel priority-panel network-panel ${rightCollapsed ? "is-collapsed" : ""}`} aria-label={`Prioridades e ficha padronizada de ${selected.name}`}>
           {rightCollapsed ? (
-            <button type="button" className="collapsed-panel-control" onClick={() => setRightCollapsed(false)} title="Abrir ficha" aria-label="Abrir ficha"><ChevronsLeft size={18} /><span>Ficha</span></button>
+            <button type="button" className="collapsed-panel-control" onClick={() => setRightCollapsed(false)} title="Abrir prioridades" aria-label="Abrir prioridades"><ChevronsLeft size={18} /><span>Prioridades</span></button>
           ) : <>
             <div className="network-panel-heading">
-              <div><span className="network-eyebrow">Bairro selecionado</span><h2>{selected.name}</h2></div>
-              <button type="button" className="panel-collapse-button" onClick={() => setRightCollapsed(true)} title="Fechar ficha" aria-label="Fechar ficha"><ChevronsRight size={17} /></button>
+              <div>
+                <span className="network-eyebrow">{rightPanelView === "ranking" ? "Triagem operacional" : "Bairro selecionado"}</span>
+                <h2>{rightPanelView === "ranking" ? "Ranking de prioridades" : selected.name}</h2>
+              </div>
+              <button type="button" className="panel-collapse-button" onClick={() => setRightCollapsed(true)} title="Fechar painel" aria-label="Fechar painel"><ChevronsRight size={17} /></button>
             </div>
-            <div className="context-detail-scroll">
+            <div className="context-panel-tabs" role="tablist" aria-label="Visualização do painel lateral">
+              <button type="button" id="priority-ranking-tab" role="tab" aria-selected={rightPanelView === "ranking"} aria-controls="priority-ranking-panel" onClick={() => setRightPanelView("ranking")}><ListOrdered size={14} /> Ranking</button>
+              <button type="button" id="neighborhood-details-tab" role="tab" aria-selected={rightPanelView === "details"} aria-controls="neighborhood-details-panel" onClick={() => setRightPanelView("details")}><FileText size={14} /> Ficha do bairro</button>
+            </div>
+            {rightPanelView === "ranking" ? (
+              <PriorityRanking ranking={priorityRanking} selectedCode={selected.code} tideHeightMeters={tideSnapshot?.heightMeters ?? null} tideTrend={tideTrendLabel(tideSnapshot?.trend)} onSelect={setSelectedCode} />
+            ) : (
+            <div className="context-detail-scroll" id="neighborhood-details-panel" role="tabpanel" aria-labelledby="neighborhood-details-tab">
               <section className="context-metric-card">
                 <header><Droplets size={18} /><div><span>Índice de saneamento básico</span><strong>{formatNumber(selected.sanitation.index)}%</strong></div><b className="scope-badge">Bairro</b></header>
                 <p>Índice Tyde: média simples das três coberturas domiciliares publicadas pelo IBGE.</p>
@@ -264,7 +283,7 @@ export default function NeighborhoodIndicatorsDashboard() {
               <section className="context-metric-card">
                 <header><CloudRain size={18} /><div><span>Índice pluviométrico</span><strong>{formatNumber(selected.rainfall.rainfall24hMm)} mm / 24 h</strong></div><b className="scope-badge">Interpolado</b></header>
                 <p>{selected.rainfall.method}. Estação mais próxima: {selected.rainfall.nearestStation}, a {formatNumber(selected.rainfall.nearestDistanceKm, 2)} km.</p>
-                <small>Observação APAC/CEMADEN: {formatDateTime(selected.rainfall.observedAt)} · {selected.rainfall.stationsUsed.length} estações usadas.</small>
+                <small>Leituras APAC/CEMADEN usadas: {formatDateTime(selected.rainfall.oldestObservedAt)} a {formatDateTime(selected.rainfall.observedAt)} · {selected.rainfall.stationsUsed.length} estações.</small>
               </section>
 
               <section className="context-metric-card">
@@ -296,6 +315,7 @@ export default function NeighborhoodIndicatorsDashboard() {
                 <small>Base territorial atualizada em {formatDateTime(contextData.metadata.generatedAt)} · metodologia {contextData.metadata.methodologyVersion}.</small>
               </section>
             </div>
+            )}
           </>}
         </aside>
       </div>

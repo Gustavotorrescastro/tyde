@@ -26,7 +26,7 @@ A sincronização mantém estações de Recife com leitura válida e idade máxi
 
 - se houver estação a menos de 150 metros, usa a leitura direta;
 - nos demais casos, calcula IDW com potência 2 sobre as quatro estações mais próximas;
-- registra estação mais próxima, distância, horário e lista de estações utilizadas.
+- registra estação mais próxima, distância, horários mais antigo e mais recente e lista de estações utilizadas.
 
 O resultado é mostrado em milímetros acumulados nas últimas 24 horas e é rotulado como interpolação, não como medição instalada no bairro.
 
@@ -51,6 +51,21 @@ A sincronização solicita ao CKAN somente `NM_BAIRRO` e `ID_AGRAVO`; nenhum cam
 O recurso publicado como “Casos confirmados de Zika 2021” contém `ID_AGRAVO = A92.0`. Por isso, seus 17.664 registros são excluídos e a lacuna aparece na interface e nos metadados. Variações inequivocamente identificáveis (por exemplo, `CAMPO GRANE` → `CAMPO GRANDE`) usam uma tabela explícita e versionada de aliases. Nomes externos, truncados ou ambíguos continuam excluídos; não há associação automática por similaridade textual.
 
 A ficha mostra contagens agregadas, divisão por agravo, período e uma média anual descritiva por 100 mil habitantes usando a população do Censo 2022. Esses valores não representam diagnóstico, incidência clínica validada ou risco atual.
+
+## 5. Ranking de prioridades
+
+O **Índice Operacional Tyde 1.0** é uma triagem relativa e provisória, não um risco sanitário. Para cada bairro:
+
+- `D = 100 - índice de saneamento`: déficit absoluto de cobertura, entre 0 e 100;
+- `R = min(chuva 24 h / 50 mm, 1) × 100`: pressão pluviométrica em escala absoluta; 50 mm é um parâmetro provisório e versionado;
+- `H`: média entre os percentis midrank da taxa anual de registros por 100 mil habitantes e do volume total de registros. A combinação evita que somente a taxa de um bairro muito pequeno domine a ordem;
+- `Prioridade = 0,50 × D + 0,30 × R + 0,20 × H`.
+
+A ordenação usa a precisão completa e arredonda apenas o número exibido. As etiquetas “Top 20%”, “20–50%” e “Demais” descrevem posição relativa, não níveis de alerta.
+
+A maré fica fora do cálculo e aparece como contexto municipal: a referência do Porto do Recife é igual para todos e não deve criar uma diferença territorial inexistente. No futuro, ela só poderá diferenciar bairros quando houver uma camada validada de exposição hidráulica local.
+
+Os pesos e a referência de chuva precisam de validação institucional antes de orientar decisões automáticas. A lacuna documentada de Zika 2021 permanece uma limitação do componente histórico.
 
 ## Atualização e validação
 
