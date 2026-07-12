@@ -10,24 +10,24 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(origin),
-    title: "TYDE — Rede Bairros Autocuidadores do Recife",
-    description: "Monitoramento territorial de sensores de lixo, esgoto e nível da água conectado ao Semáforo de Saúde Única nos bairros do Recife.",
+    title: "TYDE — Indicadores dos Bairros do Recife",
+    description: "Saneamento básico, chuva acumulada, maré do Porto do Recife e histórico epidemiológico padronizados para os 94 bairros.",
     applicationName: "Tyde",
     icons: {
-      icon: "/favicon.svg",
-      shortcut: "/favicon.svg",
+      icon: "/favicon.png",
+      shortcut: "/favicon.png",
     },
     openGraph: {
-      title: "TYDE — Rede Bairros Autocuidadores",
-      description: "Sensores hiperlocais e dados públicos unidos para antecipar riscos de arboviroses, leptospirose e doenças diarreicas no Recife.",
+      title: "TYDE — Indicadores dos Bairros do Recife",
+      description: "Quatro indicadores territoriais com fonte e escala declaradas para os 94 bairros do Recife.",
       type: "website",
       locale: "pt_BR",
-      images: [{ url: `${origin}/og-recife.png`, width: 1536, height: 1024, alt: "TYDE — Rede Bairros Autocuidadores do Recife" }],
+      images: [{ url: `${origin}/og-recife.png`, width: 1536, height: 1024, alt: "TYDE — Indicadores dos Bairros do Recife" }],
     },
     twitter: {
       card: "summary_large_image",
-      title: "TYDE — Rede Bairros Autocuidadores",
-      description: "Sensores hiperlocais e dados públicos unidos no Semáforo de Saúde Única dos bairros do Recife.",
+      title: "TYDE — Indicadores dos Bairros do Recife",
+      description: "Saneamento, chuva, maré e histórico epidemiológico com metodologia rastreável.",
       images: [`${origin}/og-recife.png`],
     },
   };

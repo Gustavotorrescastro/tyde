@@ -11,11 +11,12 @@
     "build": "vinext build",
     "vercel-build": "next build",
     "start": "vinext start",
-    "test": "npm run build && node --test tests/rendered-html.test.mjs",
+    "test": "npm run build && node --test tests/rendered-html.test.mjs tests/neighborhood-context.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "data:territory": "node scripts/sync-recife-neighborhoods.mjs",
-    "data:sync": "npm run data:territory",
+    "data:context": "node scripts/sync-neighborhood-context.mjs",
+    "data:sync": "npm run data:territory && npm run data:context",
     "data:epidemiology": "node scripts/sync-epidemiology.mjs"
   },
   "dependencies": {
@@ -38,6 +39,7 @@
     "drizzle-kit": "0.31.10",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
+    "fflate": "^0.8.2",
     "react-server-dom-webpack": "19.2.6",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",

@@ -8,12 +8,9 @@ import type {
   Popup as MapLibrePopup,
   StyleSpecification,
 } from "maplibre-gl";
-import type { Feature, FeatureCollection, MultiPolygon, Point, Polygon, Position } from "geojson";
+import type { Feature, FeatureCollection, MultiPolygon, Polygon, Position } from "geojson";
 import { useEffect, useRef, useState } from "react";
-
-export type HealthSignal = "green" | "orange" | "red" | "purple";
-export type Severity = "light" | "moderate" | "severe";
-export type SensorHighlightMode = "all" | "online" | "triggered" | "offline";
+import type { CoverageBand } from "../../lib/neighborhood-context";
 
 export type NeighborhoodProperties = {
   code: string;
@@ -21,97 +18,30 @@ export type NeighborhoodProperties = {
   rpa: number;
   microregion: number;
   areaKm2: number;
-  priorityScore?: number;
-  prioritySeverity?: Severity;
+  sanitationIndex: number;
+  rainfall24hMm: number;
+  tideHeightMeters: number;
+  epidemiologyRecords: number;
+  epidemiologyPeriod: string;
+  coverageBand: CoverageBand;
 };
 
 export type NeighborhoodCollection = FeatureCollection<Polygon | MultiPolygon, NeighborhoodProperties>;
 
-export type SensorNode = {
-  id: string;
-  neighborhoodCode: string;
-  neighborhoodName: string;
-  coordinates: [number, number];
-  type: "obstruction" | "sewage" | "water-level";
-  signal: HealthSignal;
-  severity: Severity;
-  connectivity: "online" | "attention" | "offline";
-  reading: number;
-  unit: string;
-  battery: number;
-  lastSeen: string;
-};
-
-type SensorMapProps = {
+type ContextMapProps = {
   collection: NeighborhoodCollection;
-  sensors: SensorNode[];
   selectedCode: string;
-  selectedSensorId: string | null;
-  sensorHighlightMode: SensorHighlightMode;
-  highlightedRpa: number | null;
   theme: "dark" | "light";
   onSelect: (code: string) => void;
-  onSensorSelect: (sensorId: string) => void;
 };
 
-const severityColorExpression: ExpressionSpecification = [
+const coverageColorExpression: ExpressionSpecification = [
   "match",
-  ["get", "prioritySeverity"],
-  "severe", "#DC2626",
-  "moderate", "#F59E0B",
-  "#22C55E",
+  ["get", "coverageBand"],
+  "high", "#0E9F6E",
+  "intermediate", "#D97706",
+  "#B91C1C",
 ];
-
-const sensorColorExpression: ExpressionSpecification = [
-  "match",
-  ["get", "severity"],
-  "severe", "#DC2626",
-  "moderate", "#F59E0B",
-  "#22C55E",
-];
-
-function sensorHighlightExpression(mode: SensorHighlightMode): ExpressionSpecification {
-  if (mode === "online") return ["!=", ["get", "connectivity"], "offline"];
-  if (mode === "triggered") return ["match", ["get", "signal"], ["orange", "red", "purple"], true, false];
-  if (mode === "offline") return ["==", ["get", "connectivity"], "offline"];
-  return ["==", 1, 1];
-}
-
-function sensorHaloOpacityExpression(mode: SensorHighlightMode): number | ExpressionSpecification {
-  if (mode === "all") return .16;
-  return ["case", sensorHighlightExpression(mode), .38, .035];
-}
-
-function sensorRadiusExpression(mode: SensorHighlightMode): ExpressionSpecification {
-  const base: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 10, 3.7, 15, 7];
-  if (mode === "all") return base;
-  return [
-    "interpolate",
-    ["linear"],
-    ["zoom"],
-    10,
-    ["case", sensorHighlightExpression(mode), 5.2, 2.4],
-    15,
-    ["case", sensorHighlightExpression(mode), 9.2, 4.2],
-  ];
-}
-
-function sensorOpacityExpression(mode: SensorHighlightMode): ExpressionSpecification {
-  if (mode === "all") return ["case", ["==", ["get", "connectivity"], "offline"], .35, 1];
-  return ["case", sensorHighlightExpression(mode), .96, .14];
-}
-
-function sensorStrokeColorExpression(mode: SensorHighlightMode, selectedSensorId: string | null): ExpressionSpecification {
-  if (mode === "all") {
-    return ["case", ["==", ["get", "id"], selectedSensorId ?? ""], "#FFFFFF", "rgba(255,255,255,.82)"];
-  }
-  return ["case", ["==", ["get", "id"], selectedSensorId ?? ""], "#FFFFFF", sensorHighlightExpression(mode), "#67E8F9", "rgba(255,255,255,.35)"];
-}
-
-function sensorStrokeWidthExpression(mode: SensorHighlightMode, selectedSensorId: string | null): ExpressionSpecification {
-  if (mode === "all") return ["case", ["==", ["get", "id"], selectedSensorId ?? ""], 3, 1.3];
-  return ["case", ["==", ["get", "id"], selectedSensorId ?? ""], 3.2, sensorHighlightExpression(mode), 2.1, .9];
-}
 
 const mapStyle: StyleSpecification = {
   version: 8,
@@ -183,81 +113,40 @@ export function featureBounds(feature: Feature<Polygon | MultiPolygon>) {
   return [[west, south], [east, north]] as [[number, number], [number, number]];
 }
 
-export function featureCenter(feature: Feature<Polygon | MultiPolygon>) {
-  const bounds = featureBounds(feature);
-  return [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2] as [number, number];
-}
-
-function sensorsGeoJson(sensors: SensorNode[]): FeatureCollection<Point> {
-  return {
-    type: "FeatureCollection",
-    features: sensors.map((sensor) => ({
-      type: "Feature",
-      id: sensor.id,
-      properties: { ...sensor },
-      geometry: { type: "Point", coordinates: sensor.coordinates },
-    })),
-  };
-}
-
 function cameraDuration(milliseconds: number) {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : milliseconds;
 }
 
-function fillOpacity(highlightedRpa: number | null): ExpressionSpecification {
-  const base: number | ExpressionSpecification = highlightedRpa === null
-    ? 0.38
-    : ["case", ["==", ["to-number", ["get", "rpa"]], highlightedRpa], 0.56, 0.08];
-  return ["case", ["boolean", ["feature-state", "hover"], false], 0.68, base];
-}
-
-function borderOpacity(highlightedRpa: number | null): number | ExpressionSpecification {
-  if (highlightedRpa === null) return 0.76;
-  return ["case", ["==", ["to-number", ["get", "rpa"]], highlightedRpa], 1, 0.25];
-}
+const contextFillOpacity: ExpressionSpecification = [
+  "case",
+  ["boolean", ["feature-state", "hover"], false],
+  0.7,
+  0.43,
+];
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[character] ?? character);
 }
 
-const severityLabels: Record<Severity, string> = {
-  light: "Leve",
-  moderate: "Moderada",
-  severe: "Grave",
-};
+function formatNumber(value: number, digits = 1) {
+  return new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value);
+}
 
-export default function InteractiveMap({
-  collection,
-  sensors,
-  selectedCode,
-  selectedSensorId,
-  sensorHighlightMode,
-  highlightedRpa,
-  theme,
-  onSelect,
-  onSensorSelect,
-}: SensorMapProps) {
+export default function InteractiveMap({ collection, selectedCode, theme, onSelect }: ContextMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<MapLibrePopup | null>(null);
   const collectionRef = useRef(collection);
-  const sensorsRef = useRef(sensors);
   const selectedCodeRef = useRef(selectedCode);
-  const selectedSensorRef = useRef(selectedSensorId);
-  const sensorHighlightModeRef = useRef(sensorHighlightMode);
-  const highlightedRpaRef = useRef(highlightedRpa);
   const onSelectRef = useRef(onSelect);
-  const onSensorSelectRef = useRef(onSensorSelect);
   const [ready, setReady] = useState(false);
 
   useEffect(() => { collectionRef.current = collection; }, [collection]);
-  useEffect(() => { sensorsRef.current = sensors; }, [sensors]);
   useEffect(() => { selectedCodeRef.current = selectedCode; }, [selectedCode]);
-  useEffect(() => { selectedSensorRef.current = selectedSensorId; }, [selectedSensorId]);
-  useEffect(() => { sensorHighlightModeRef.current = sensorHighlightMode; }, [sensorHighlightMode]);
-  useEffect(() => { highlightedRpaRef.current = highlightedRpa; }, [highlightedRpa]);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
-  useEffect(() => { onSensorSelectRef.current = onSensorSelect; }, [onSensorSelect]);
 
   useEffect(() => {
     let disposed = false;
@@ -291,33 +180,31 @@ export default function InteractiveMap({
       map.on("load", () => {
         if (disposed) return;
         map.addSource("neighborhoods", { type: "geojson", data: collectionRef.current, promoteId: "code" });
-        map.addSource("sensors", { type: "geojson", data: sensorsGeoJson(sensorsRef.current), promoteId: "id" });
-
         map.addLayer({
-          id: "neighborhood-health-fill",
+          id: "neighborhood-context-fill",
           type: "fill",
           source: "neighborhoods",
-          paint: { "fill-color": severityColorExpression, "fill-opacity": fillOpacity(highlightedRpaRef.current), "fill-antialias": true },
+          paint: { "fill-color": coverageColorExpression, "fill-opacity": contextFillOpacity, "fill-antialias": true },
         });
         map.addLayer({
           id: "neighborhood-borders",
           type: "line",
           source: "neighborhoods",
-          paint: { "line-color": "rgba(226,245,255,.86)", "line-width": ["interpolate", ["linear"], ["zoom"], 9.5, .65, 13, 1.3, 16, 2], "line-opacity": borderOpacity(highlightedRpaRef.current) },
+          paint: { "line-color": "rgba(226,245,255,.86)", "line-width": ["interpolate", ["linear"], ["zoom"], 9.5, .65, 13, 1.3, 16, 2], "line-opacity": .8 },
         });
         map.addLayer({
           id: "neighborhood-selected-fill",
           type: "fill",
           source: "neighborhoods",
           filter: ["==", ["to-string", ["get", "code"]], String(selectedCodeRef.current)],
-          paint: { "fill-color": severityColorExpression, "fill-opacity": .34 },
+          paint: { "fill-color": coverageColorExpression, "fill-opacity": .74 },
         });
         map.addLayer({
           id: "neighborhood-selected-line",
           type: "line",
           source: "neighborhoods",
           filter: ["==", ["to-string", ["get", "code"]], String(selectedCodeRef.current)],
-          paint: { "line-color": "#FFFFFF", "line-width": 2.8, "line-opacity": 1 },
+          paint: { "line-color": "#FFFFFF", "line-width": 3, "line-opacity": 1 },
         });
         map.addLayer({
           id: "neighborhood-labels",
@@ -327,27 +214,9 @@ export default function InteractiveMap({
           layout: { "text-field": ["coalesce", ["get", "name"], ""], "text-font": ["Open Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 10.5, 8, 14, 11], "text-max-width": 9, "text-allow-overlap": false },
           paint: { "text-color": "#EAF8FF", "text-halo-color": "rgba(4,13,24,.96)", "text-halo-width": 1.4 },
         });
-        map.addLayer({
-          id: "sensor-halo",
-          type: "circle",
-          source: "sensors",
-          paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 8, 15, 15], "circle-color": sensorColorExpression, "circle-opacity": sensorHaloOpacityExpression(sensorHighlightModeRef.current), "circle-blur": .25 },
-        });
-        map.addLayer({
-          id: "sensor-markers",
-          type: "circle",
-          source: "sensors",
-          paint: {
-            "circle-radius": sensorRadiusExpression(sensorHighlightModeRef.current),
-            "circle-color": sensorColorExpression,
-            "circle-opacity": sensorOpacityExpression(sensorHighlightModeRef.current),
-            "circle-stroke-color": sensorStrokeColorExpression(sensorHighlightModeRef.current, selectedSensorRef.current),
-            "circle-stroke-width": sensorStrokeWidthExpression(sensorHighlightModeRef.current, selectedSensorRef.current),
-          },
-        });
 
         let hoveredId: string | number | null = null;
-        map.on("mousemove", "neighborhood-health-fill", (event) => {
+        map.on("mousemove", "neighborhood-context-fill", (event) => {
           const feature = event.features?.[0];
           const featureId = feature?.id ?? feature?.properties?.code;
           if (hoveredId !== null && hoveredId !== featureId) map.setFeatureState({ source: "neighborhoods", id: hoveredId }, { hover: false });
@@ -358,29 +227,23 @@ export default function InteractiveMap({
           map.getCanvas().style.cursor = "pointer";
           const properties = feature?.properties as NeighborhoodProperties | undefined;
           if (!properties) return;
-          const severity = (properties.prioritySeverity ?? "light") as Severity;
-          popup.setLngLat(event.lngLat).setHTML(`<strong>${escapeHtml(properties.name)}</strong><span>RPA ${properties.rpa} · Microrregião ${properties.microregion}</span><span>Severidade: <b>${severityLabels[severity]}</b></span><span>Prioridade demonstrativa: <b>${Number(properties.priorityScore ?? 0)}/100</b></span>`).addTo(map);
+          popup.setLngLat(event.lngLat).setHTML([
+            `<strong>${escapeHtml(properties.name)}</strong>`,
+            `<span>Saneamento básico: <b>${formatNumber(Number(properties.sanitationIndex))}%</b></span>`,
+            `<span>Chuva acumulada (24 h): <b>${formatNumber(Number(properties.rainfall24hMm))} mm</b></span>`,
+            `<span>Maré — Porto do Recife: <b>${formatNumber(Number(properties.tideHeightMeters), 2)} m</b></span>`,
+            `<span>Histórico epidemiológico (${escapeHtml(properties.epidemiologyPeriod)}): <b>${Number(properties.epidemiologyRecords).toLocaleString("pt-BR")} registros</b></span>`,
+          ].join("")).addTo(map);
         });
-        map.on("mouseleave", "neighborhood-health-fill", () => {
+        map.on("mouseleave", "neighborhood-context-fill", () => {
           if (hoveredId !== null) map.setFeatureState({ source: "neighborhoods", id: hoveredId }, { hover: false });
           hoveredId = null;
           map.getCanvas().style.cursor = "";
           popup.remove();
         });
-        map.on("click", "neighborhood-health-fill", (event) => {
+        map.on("click", "neighborhood-context-fill", (event) => {
           const code = event.features?.[0]?.properties?.code;
           if (code !== undefined) onSelectRef.current(String(code));
-        });
-        map.on("mousemove", "sensor-markers", (event) => {
-          map.getCanvas().style.cursor = "pointer";
-          const sensor = event.features?.[0]?.properties as SensorNode | undefined;
-          if (!sensor) return;
-          popup.setLngLat(event.lngLat).setHTML(`<strong>${escapeHtml(sensor.id)}</strong><span>${escapeHtml(sensor.neighborhoodName)} · ${escapeHtml(sensor.type)}</span><span>Leitura: <b>${sensor.reading} ${escapeHtml(sensor.unit)}</b></span><span>Severidade: <b>${severityLabels[sensor.severity as Severity]}</b> · ${escapeHtml(sensor.connectivity)}</span>`).addTo(map);
-        });
-        map.on("mouseleave", "sensor-markers", () => { map.getCanvas().style.cursor = ""; popup.remove(); });
-        map.on("click", "sensor-markers", (event) => {
-          const id = event.features?.[0]?.properties?.id;
-          if (id !== undefined) onSensorSelectRef.current(String(id));
         });
 
         map.fitBounds(recifeBounds, { padding: 32, maxZoom: 12, duration: 0 });
@@ -404,18 +267,6 @@ export default function InteractiveMap({
   }, [collection]);
 
   useEffect(() => {
-    const source = mapRef.current?.getSource("sensors") as GeoJSONSource | undefined;
-    source?.setData(sensorsGeoJson(sensors));
-  }, [sensors]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    map.setPaintProperty("neighborhood-health-fill", "fill-opacity", fillOpacity(highlightedRpa));
-    map.setPaintProperty("neighborhood-borders", "line-opacity", borderOpacity(highlightedRpa));
-  }, [highlightedRpa, ready]);
-
-  useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
     for (const layerId of ["neighborhood-selected-fill", "neighborhood-selected-line"]) {
@@ -424,16 +275,6 @@ export default function InteractiveMap({
     const feature = collection.features.find((item) => String(item.properties.code) === String(selectedCode));
     if (feature) map.fitBounds(featureBounds(feature), { padding: 76, maxZoom: 14.8, duration: cameraDuration(650) });
   }, [collection, ready, selectedCode]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    map.setPaintProperty("sensor-halo", "circle-opacity", sensorHaloOpacityExpression(sensorHighlightMode));
-    map.setPaintProperty("sensor-markers", "circle-radius", sensorRadiusExpression(sensorHighlightMode));
-    map.setPaintProperty("sensor-markers", "circle-opacity", sensorOpacityExpression(sensorHighlightMode));
-    map.setPaintProperty("sensor-markers", "circle-stroke-color", sensorStrokeColorExpression(sensorHighlightMode, selectedSensorId));
-    map.setPaintProperty("sensor-markers", "circle-stroke-width", sensorStrokeWidthExpression(sensorHighlightMode, selectedSensorId));
-  }, [ready, selectedSensorId, sensorHighlightMode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -453,14 +294,14 @@ export default function InteractiveMap({
   }
 
   return (
-    <div className="interactive-map" data-testid="sensor-map" aria-busy={!ready} aria-label="Mapa da rede de sensores dos bairros do Recife">
+    <div className="interactive-map" data-testid="neighborhood-context-map" aria-busy={!ready} aria-label="Mapa dos indicadores padronizados dos bairros do Recife">
       <div ref={containerRef} className="map-canvas" />
       <div className="map-controls" aria-label="Controles do mapa">
         <button type="button" onClick={() => mapRef.current?.zoomIn({ duration: cameraDuration(260) })} aria-label="Aumentar zoom" title="Aumentar zoom" disabled={!ready}><Plus size={17} /></button>
         <button type="button" onClick={() => mapRef.current?.zoomOut({ duration: cameraDuration(260) })} aria-label="Diminuir zoom" title="Diminuir zoom" disabled={!ready}><Minus size={17} /></button>
-        <button type="button" onClick={showOverview} aria-label="Ver toda a rede" title="Ver toda a rede" disabled={!ready}><ScanLine size={17} /></button>
+        <button type="button" onClick={showOverview} aria-label="Ver todos os bairros" title="Ver todos os bairros" disabled={!ready}><ScanLine size={17} /></button>
       </div>
-      {!ready && <div className="map-loading">Carregando rede de sensores...</div>}
+      {!ready && <div className="map-loading">Carregando indicadores territoriais...</div>}
     </div>
   );
 }

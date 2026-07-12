@@ -25,13 +25,11 @@ function visitCoordinates(coordinates, visitor) {
     visitor(coordinates);
     return;
   }
-
   for (const child of coordinates ?? []) visitCoordinates(child, visitor);
 }
 
 function calculateBounds(features) {
   const bounds = [Infinity, Infinity, -Infinity, -Infinity];
-
   for (const feature of features) {
     visitCoordinates(feature.geometry.coordinates, ([longitude, latitude]) => {
       bounds[0] = Math.min(bounds[0], longitude);
@@ -40,36 +38,33 @@ function calculateBounds(features) {
       bounds[3] = Math.max(bounds[3], latitude);
     });
   }
-
   return bounds;
 }
 
-test("renderiza a Rede Bairros Autocuidadores", async () => {
+test("renderiza a ficha padronizada dos bairros sem atribuição sintética de doença", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
   assert.match(html, /<title>[^<]*Recife[^<]*<\/title>/i);
-  assert.match(html, /Painel territorial de saúde/i);
-  assert.match(html, /Prioridade de atenção/i);
-  assert.match(html, /Rede de sensores do Recife/i);
-  assert.match(html, /Sensores instalados[\s\S]*214/i);
-  assert.match(html, /Sensores online[\s\S]*190/i);
-  assert.match(html, /Semáforos acionados[\s\S]*84/i);
-  assert.match(html, /Nós sem resposta[\s\S]*14/i);
-  assert.match(html, /information-card/i);
-  assert.match(html, /aria-pressed="true"/i);
-  assert.match(html, /Arboviroses/i);
-  assert.match(html, /Leptospirose/i);
-  assert.match(html, /Doenças diarreicas/i);
-  assert.match(html, /Grave/i);
-  assert.match(html, /Moderada/i);
-  assert.match(html, /Leve/i);
-  assert.doesNotMatch(html, /Território monitorado|Rede LoRa ativa|Cenário demonstrativo em tempo real|Analisar com IA|Inteligência analítica|Linha do tempo|Comparação territorial|Traçar rota|codex-preview/i);
+  assert.match(html, /Painel territorial de indicadores/i);
+  assert.match(html, /94 bairros[^<]*4 indicadores padronizados/i);
+  assert.match(html, /Boa Viagem/i);
+  assert.match(html, /Índice de saneamento básico/i);
+  assert.match(html, /Índice pluviométrico/i);
+  assert.match(html, /Altura da maré/i);
+  assert.match(html, /Histórico epidemiológico/i);
+  assert.match(html, /As cores do mapa representam somente faixas de cobertura de saneamento/i);
+  assert.match(html, /não atribuem doença nem diagnóstico/i);
+  assert.match(html, /Porto do Recife/i);
+  assert.match(html, /Zika 2021 não foi computada/i);
+  assert.match(html, /Fontes e rastreabilidade/i);
+  assert.doesNotMatch(html, /Leptospirose|Doenças diarreicas|Semáforos acionados|214 sensores|190 sensores/i);
+  assert.doesNotMatch(html, /Prioridade de atenção|risco atual de [^<]+/i);
 });
 
-test("mantem a malha oficial completa e valida dos 94 bairros", async () => {
+test("mantém a malha oficial completa e válida dos 94 bairros", async () => {
   const geography = JSON.parse(
     await readFile(new URL("../app/recife-neighborhoods.json", import.meta.url), "utf8"),
   );
@@ -108,82 +103,56 @@ test("mantem a malha oficial completa e valida dos 94 bairros", async () => {
   });
 });
 
-test("mantem mapa navegável, sensores e prioridade sanitária", async () => {
+test("mantém mapa navegável e metodologia territorial explícita", async () => {
   const [page, mapComponent, globalStyles, packageJson] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/InteractiveMap.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
   ]);
-
   const packageConfig = JSON.parse(packageJson);
 
   assert.match(page, /recife-neighborhoods\.json/);
-  assert.match(page, /sensorsFor/);
-  assert.match(page, /Prioridade de atenção/);
-  assert.match(page, /Semáforos acionados/);
-  assert.match(page, /selectInformationFocus/);
-  assert.match(page, /sensorMatchesInformationFocus/);
-  assert.match(page, /sensorHighlightMode/);
-  assert.match(page, /markerPressure/);
-  assert.match(page, /epidemiologicalHistory/);
-  assert.match(page, /climateThreat/);
-  assert.match(page, /hydrologicalCondition/);
+  assert.match(page, /neighborhood-context\.json/);
+  assert.match(page, /tide-2026\.json/);
+  assert.match(page, /coverageBandFor/);
+  assert.match(page, /tideAt/);
   assert.match(page, /startResize/);
   assert.match(page, /toggleTheme/);
   assert.match(page, /startViewTransition/);
-  assert.match(globalStyles, /color: var\(--ink\); background: var\(--canvas\)/);
-  assert.match(globalStyles, /@keyframes theme-reveal/);
-  assert.match(page, /Todos os bairros/);
-  assert.match(page, /Todas as severidades/);
-  assert.match(globalStyles, /tyde-logo\.png/);
-  assert.match(packageJson, /maplibre-gl/);
   assert.match(mapComponent, /maplibre-gl/);
-  assert.match(mapComponent, /sensorsGeoJson/);
-  assert.match(mapComponent, /severityColorExpression/);
-  assert.match(mapComponent, /sensorColorExpression/);
-  assert.match(mapComponent, /SensorHighlightMode/);
-  assert.match(mapComponent, /sensorHighlightExpression/);
-  assert.match(mapComponent, /sensorOpacityExpression/);
-  assert.match(mapComponent, /priorityScore/);
-  assert.match(mapComponent, /prioritySeverity/);
+  assert.match(mapComponent, /coverageColorExpression/);
+  assert.match(mapComponent, /sanitationIndex/);
+  assert.match(mapComponent, /rainfall24hMm/);
+  assert.match(mapComponent, /tideHeightMeters/);
+  assert.match(mapComponent, /epidemiologyRecords/);
   assert.match(mapComponent, /light-basemap/);
   assert.match(mapComponent, /const recifeBounds/);
   assert.match(mapComponent, /const recifeMaxBounds/);
   assert.match(mapComponent, /maxBounds:\s*recifeMaxBounds/);
   assert.match(mapComponent, /fitBounds\(recifeBounds/);
-  assert.match(globalStyles, /\.health-signal-legend/);
-  assert.match(globalStyles, /\.filter-select/);
-  assert.match(globalStyles, /\.network-information/);
-  assert.match(globalStyles, /\.information-card\.active/);
-  assert.match(globalStyles, /\.panel-resizer/);
+  assert.match(globalStyles, /\.indicator-legend/);
+  assert.match(globalStyles, /\.context-metric-card/);
+  assert.match(globalStyles, /\.data-gap/);
   assert.match(globalStyles, /data-theme="light"/);
-  assert.doesNotMatch(globalStyles, /radar-rotate|map-radar-sweep/);
-  assert.doesNotMatch(mapComponent, /map-radar-sweep/);
   assert.match(globalStyles, /prefers-reduced-motion:\s*reduce/);
-  assert.equal(packageConfig.scripts["data:sync"], "npm run data:territory");
-  assert.equal(packageConfig.scripts["data:epidemiology"], "node scripts/sync-epidemiology.mjs");
+  assert.equal(packageConfig.scripts["data:sync"], "npm run data:territory && npm run data:context");
 
   for (const layerId of [
-    "neighborhood-health-fill",
+    "neighborhood-context-fill",
     "neighborhood-borders",
     "neighborhood-labels",
     "neighborhood-selected-fill",
     "neighborhood-selected-line",
-    "sensor-halo",
-    "sensor-markers",
   ]) {
     assert.match(mapComponent, new RegExp(`id:\\s*["']${layerId}["']`));
   }
 
   const territorialCode = `${page}\n${mapComponent}`;
-  assert.doesNotMatch(territorialCode, /\b185\b/);
+  assert.doesNotMatch(territorialCode, /hashCode|riskFor|HealthSignal|DiseaseFilter|leptospirosis|sensor-halo|sensor-markers/i);
   assert.doesNotMatch(territorialCode, /pernambuco-municipios\.json|mainlandBounds|Ver Pernambuco/i);
-  assert.doesNotMatch(territorialCode, /municipality-(?:fill|borders|selected|list|search)/i);
-  assert.doesNotMatch(territorialCode, /MunicipalityCollection|rankedMunicipalities|visibleMunicipalities|selectMunicipality|municipalityByCode/);
-  assert.doesNotMatch(territorialCode, /Buscar município|Município selecionado|Lista de prioridades/i);
-  assert.doesNotMatch(territorialCode, /Pernambuco/i);
   assert.doesNotMatch(territorialCode, /manager-ai|submitChat|chatMessages|Linha do tempo/i);
+  assert.doesNotMatch(globalStyles, /radar-rotate|map-radar-sweep/);
 
   await access(new URL("../public/og-recife.png", import.meta.url));
   await access(new URL("../public/tyde-logo.png", import.meta.url));
