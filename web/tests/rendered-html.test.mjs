@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, readFile } from "node:fs/promises";
+import { access, readFile, stat } from "node:fs/promises";
 import test from "node:test";
 
 const EXPECTED_RECIFE_BBOX = [
@@ -108,15 +108,17 @@ test("mantém a malha oficial completa e válida dos 94 bairros", async () => {
 });
 
 test("mantém mapa navegável e metodologia territorial explícita", async () => {
-  const [page, mapComponent, globalStyles, packageJson] = await Promise.all([
+  const [page, mapComponent, globalStyles, packageJson, displayGeometry] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/InteractiveMap.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
+    readFile(new URL("../app/recife-neighborhoods-map.json", import.meta.url), "utf8"),
   ]);
   const packageConfig = JSON.parse(packageJson);
+  const displayCollection = JSON.parse(displayGeometry);
 
-  assert.match(page, /recife-neighborhoods\.json/);
+  assert.match(page, /recife-neighborhoods-map\.json/);
   assert.match(page, /neighborhood-context\.json/);
   assert.match(page, /tide-2026\.json/);
   assert.match(page, /coverageBandFor/);
@@ -125,14 +127,15 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(page, /PriorityRanking/);
   assert.match(page, /startResize/);
   assert.match(page, /toggleTheme/);
-  assert.match(page, /startViewTransition/);
+  assert.doesNotMatch(page, /startViewTransition|flushSync/);
   assert.match(mapComponent, /maplibre-gl/);
   assert.match(mapComponent, /coverageColorExpression/);
   assert.match(mapComponent, /sanitationIndex/);
   assert.match(mapComponent, /rainfall24hMm/);
   assert.match(mapComponent, /tideHeightMeters/);
   assert.match(mapComponent, /epidemiologyRecords/);
-  assert.match(mapComponent, /light-basemap/);
+  assert.match(mapComponent, /map\.once\("style\.load"/);
+  assert.doesNotMatch(mapComponent, /light-basemap/);
   assert.match(mapComponent, /const recifeBounds/);
   assert.match(mapComponent, /const recifeMaxBounds/);
   assert.match(mapComponent, /maxBounds:\s*recifeMaxBounds/);
@@ -144,6 +147,10 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(globalStyles, /\.data-gap/);
   assert.match(globalStyles, /data-theme="light"/);
   assert.match(globalStyles, /prefers-reduced-motion:\s*reduce/);
+  assert.doesNotMatch(globalStyles, /\.network-app\s*,\s*\.network-app\s+\*/);
+  assert.doesNotMatch(globalStyles, /\.network-workspace\s*\{[^}]*transition\s*:/);
+  assert.equal(displayCollection.features.length, 94);
+  assert.ok(Buffer.byteLength(displayGeometry) < 400_000, "a malha visual deve permanecer leve");
   assert.equal(packageConfig.scripts["data:sync"], "npm run data:territory && npm run data:context");
 
   for (const layerId of [
@@ -163,5 +170,6 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.doesNotMatch(globalStyles, /radar-rotate|map-radar-sweep/);
 
   await access(new URL("../public/og-recife.png", import.meta.url));
-  await access(new URL("../public/tyde-logo.png", import.meta.url));
+  const logoStats = await stat(new URL("../public/tyde-logo.png", import.meta.url));
+  assert.ok(logoStats.size < 100_000, "a logo exibida no cabeçalho deve permanecer otimizada");
 });

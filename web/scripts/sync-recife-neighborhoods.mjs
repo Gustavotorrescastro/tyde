@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import { buildDisplayGeometry } from "./lib/display-geometry.mjs";
 
 const EXPECTED_NEIGHBORHOOD_COUNT = 94;
 const SOURCE_URL =
@@ -6,6 +7,7 @@ const SOURCE_URL =
 const RESOURCE_PAGE =
   "https://dados.recife.pe.gov.br/dataset/1702c764-ec7a-4ef0-9861-8acd0e40c819/resource/5c67ce14-1799-40c4-a37c-9daa04d1761c";
 const OUTPUT_URL = new URL("../app/recife-neighborhoods.json", import.meta.url);
+const DISPLAY_OUTPUT_URL = new URL("../app/recife-neighborhoods-map.json", import.meta.url);
 
 function invariant(condition, message) {
   if (!condition) throw new Error(`GeoJSON dos bairros inválido: ${message}`);
@@ -131,7 +133,11 @@ const snapshot = {
   features,
 };
 
-await writeFile(OUTPUT_URL, `${JSON.stringify(snapshot)}\n`, "utf8");
+await Promise.all([
+  writeFile(OUTPUT_URL, `${JSON.stringify(snapshot)}\n`, "utf8"),
+  writeFile(DISPLAY_OUTPUT_URL, `${JSON.stringify(buildDisplayGeometry(snapshot))}\n`, "utf8"),
+]);
 
 console.log(`Bairros do Recife salvos em ${OUTPUT_URL.pathname}`);
+console.log(`Malha web simplificada salva em ${DISPLAY_OUTPUT_URL.pathname}`);
 console.log(`Features: ${features.length}; RPAs: ${[...rpas].sort().join(", ")}`);

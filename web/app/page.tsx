@@ -20,11 +20,10 @@ import {
   Waves,
 } from "lucide-react";
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useMemo, useState } from "react";
-import { flushSync } from "react-dom";
 import InteractiveMap, { type NeighborhoodCollection } from "./components/InteractiveMap";
 import { PriorityRanking } from "./components/PriorityRanking";
 import NeighborhoodContextJson from "./neighborhood-context.json";
-import RecifeGeometry from "./recife-neighborhoods.json";
+import RecifeGeometry from "./recife-neighborhoods-map.json";
 import Tide2026Json from "./tide-2026.json";
 import {
   coverageBandFor,
@@ -119,25 +118,7 @@ export default function NeighborhoodIndicatorsDashboard() {
   }) as NeighborhoodCollection, [neighborhoodByCode]);
 
   function toggleTheme() {
-    const nextTheme: Theme = theme === "dark" ? "light" : "dark";
-    const viewTransitionDocument = document as Document & {
-      startViewTransition?: (update: () => void) => { finished: Promise<void> };
-    };
-    const startViewTransition = viewTransitionDocument.startViewTransition;
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (!startViewTransition || prefersReducedMotion) {
-      setTheme(nextTheme);
-      return;
-    }
-
-    document.documentElement.dataset.themeTransition = `to-${nextTheme}`;
-    const transition = startViewTransition.call(viewTransitionDocument, () => {
-      flushSync(() => setTheme(nextTheme));
-    });
-    transition.finished.finally(() => {
-      delete document.documentElement.dataset.themeTransition;
-    });
+    setTheme((currentTheme) => currentTheme === "dark" ? "light" : "dark");
   }
 
   function startResize(side: "left" | "right", event: ReactPointerEvent<HTMLDivElement>) {

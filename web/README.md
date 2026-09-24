@@ -51,6 +51,6 @@ As leituras dos sensores, estados do semáforo e pontuações de propensão sani
 ## Fontes atuais
 
 - Prefeitura do Recife — Portal de Dados Abertos: limites, nomes, RPAs, microrregiões e áreas dos bairros, sob licença ODbL;
-- OpenStreetMap e CARTO: mapa-base e atribuição cartográfica.
+- OpenStreetMap: mapa-base e atribuição cartográfica.
 
 Nenhuma chave de API é necessária para executar o protótipo atual.

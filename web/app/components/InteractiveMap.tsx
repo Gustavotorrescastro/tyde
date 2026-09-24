@@ -49,29 +49,14 @@ const mapStyle: StyleSpecification = {
   sources: {
     basemap: {
       type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
-        "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
-        "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
-      ],
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
       tileSize: 256,
-      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-    },
-    "light-basemap": {
-      type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
-        "https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
-        "https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
-      ],
-      tileSize: 256,
-      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+      attribution: "&copy; OpenStreetMap contributors",
     },
   },
   layers: [
     { id: "background", type: "background", paint: { "background-color": "#07111D" } },
-    { id: "basemap", type: "raster", source: "basemap", paint: { "raster-opacity": 0.88, "raster-saturation": -0.4, "raster-contrast": 0.2 } },
-    { id: "light-basemap", type: "raster", source: "light-basemap", paint: { "raster-opacity": 0 } },
+    { id: "basemap", type: "raster", source: "basemap", paint: { "raster-opacity": 0.88, "raster-saturation": -0.65, "raster-contrast": 0.2, "raster-brightness-min": 0.04, "raster-brightness-max": 0.52 } },
   ],
 };
 
@@ -151,6 +136,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   useEffect(() => {
     let disposed = false;
     let resizeObserver: ResizeObserver | null = null;
+    let resizeFrame: number | null = null;
 
     void import("maplibre-gl").then(({ Map, Popup }) => {
       if (disposed || !containerRef.current || mapRef.current) return;
@@ -173,11 +159,18 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
       popupRef.current = popup;
 
       if (typeof ResizeObserver !== "undefined") {
-        resizeObserver = new ResizeObserver(() => map.resize());
+        const scheduleResize = () => {
+          if (resizeFrame !== null) return;
+          resizeFrame = window.requestAnimationFrame(() => {
+            resizeFrame = null;
+            if (!disposed) map.resize();
+          });
+        };
+        resizeObserver = new ResizeObserver(scheduleResize);
         resizeObserver.observe(containerRef.current);
       }
 
-      map.on("load", () => {
+      map.once("style.load", () => {
         if (disposed) return;
         map.addSource("neighborhoods", { type: "geojson", data: collectionRef.current, promoteId: "code" });
         map.addLayer({
@@ -254,6 +247,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     return () => {
       disposed = true;
       resizeObserver?.disconnect();
+      if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame);
       popupRef.current?.remove();
       mapRef.current?.remove();
       popupRef.current = null;
@@ -281,8 +275,11 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     if (!map || !ready) return;
     const light = theme === "light";
     map.setPaintProperty("background", "background-color", light ? "#DDE8EC" : "#07111D");
-    map.setPaintProperty("basemap", "raster-opacity", light ? 0 : 0.88);
-    map.setPaintProperty("light-basemap", "raster-opacity", light ? 0.96 : 0);
+    map.setPaintProperty("basemap", "raster-opacity", light ? 0.96 : 0.88);
+    map.setPaintProperty("basemap", "raster-saturation", light ? -0.35 : -0.65);
+    map.setPaintProperty("basemap", "raster-contrast", light ? 0.08 : 0.2);
+    map.setPaintProperty("basemap", "raster-brightness-min", light ? 0.5 : 0.04);
+    map.setPaintProperty("basemap", "raster-brightness-max", light ? 0.96 : 0.52);
     map.setPaintProperty("neighborhood-borders", "line-color", light ? "rgba(24,54,66,.78)" : "rgba(226,245,255,.86)");
     map.setPaintProperty("neighborhood-labels", "text-color", light ? "#17313C" : "#EAF8FF");
     map.setPaintProperty("neighborhood-labels", "text-halo-color", light ? "rgba(245,249,250,.95)" : "rgba(4,13,24,.96)");
