@@ -47,9 +47,9 @@ const priorityRanking = buildPriorityRanking(contextData.neighborhoods);
 const priorityByCode = new Map(priorityRanking.map((item) => [item.code, item]));
 
 const coverageMeta: Record<CoverageBand, { label: string; range: string; color: string }> = {
-  high: { label: "Cobertura alta", range: "≥ 90%", color: "#0E9F6E" },
-  intermediate: { label: "Cobertura intermediária", range: "75–89,9%", color: "#D97706" },
-  low: { label: "Cobertura baixa", range: "< 75%", color: "#B91C1C" },
+  high: { label: "Cobertura alta", range: "≥ 90%", color: "#05953f" },
+  intermediate: { label: "Cobertura intermediária", range: "75–89,9%", color: "#e0a207" },
+  low: { label: "Cobertura baixa", range: "< 75%", color: "#e01f26" },
 };
 
 function formatNumber(value: number, digits = 1) {

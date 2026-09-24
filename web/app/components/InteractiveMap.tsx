@@ -38,9 +38,9 @@ type ContextMapProps = {
 const coverageColorExpression: ExpressionSpecification = [
   "match",
   ["get", "coverageBand"],
-  "high", "#0E9F6E",
-  "intermediate", "#D97706",
-  "#B91C1C",
+  "high", "#05953f",
+  "intermediate", "#e0a207",
+  "#e01f26",
 ];
 
 const mapStyle: StyleSpecification = {
@@ -55,7 +55,7 @@ const mapStyle: StyleSpecification = {
     },
   },
   layers: [
-    { id: "background", type: "background", paint: { "background-color": "#07111D" } },
+    { id: "background", type: "background", paint: { "background-color": "#000000" } },
     { id: "basemap", type: "raster", source: "basemap", paint: { "raster-opacity": 0.88, "raster-saturation": -0.65, "raster-contrast": 0.2, "raster-brightness-min": 0.04, "raster-brightness-max": 0.52 } },
   ],
 };
@@ -197,7 +197,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           type: "line",
           source: "neighborhoods",
           filter: ["==", ["to-string", ["get", "code"]], String(selectedCodeRef.current)],
-          paint: { "line-color": "#FFFFFF", "line-width": 3, "line-opacity": 1 },
+          paint: { "line-color": "#e0a207", "line-width": 3, "line-opacity": 1 },
         });
         map.addLayer({
           id: "neighborhood-labels",
@@ -274,7 +274,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     const map = mapRef.current;
     if (!map || !ready) return;
     const light = theme === "light";
-    map.setPaintProperty("background", "background-color", light ? "#DDE8EC" : "#07111D");
+    map.setPaintProperty("background", "background-color", light ? "#F1F1F2" : "#000000");
     map.setPaintProperty("basemap", "raster-opacity", light ? 0.96 : 0.88);
     map.setPaintProperty("basemap", "raster-saturation", light ? -0.35 : -0.65);
     map.setPaintProperty("basemap", "raster-contrast", light ? 0.08 : 0.2);
@@ -283,7 +283,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     map.setPaintProperty("neighborhood-borders", "line-color", light ? "rgba(24,54,66,.78)" : "rgba(226,245,255,.86)");
     map.setPaintProperty("neighborhood-labels", "text-color", light ? "#17313C" : "#EAF8FF");
     map.setPaintProperty("neighborhood-labels", "text-halo-color", light ? "rgba(245,249,250,.95)" : "rgba(4,13,24,.96)");
-    map.setPaintProperty("neighborhood-selected-line", "line-color", light ? "#102A35" : "#FFFFFF");
+    map.setPaintProperty("neighborhood-selected-line", "line-color", light ? "#2c54a4" : "#e0a207");
   }, [ready, theme]);
 
   function showOverview() {

@@ -15,9 +15,9 @@ type PriorityRankingProps = {
 };
 
 const levelMeta: Record<PriorityLevel, { label: string; description: string; color: string }> = {
-  top20: { label: "Top 20%", description: "Primeiro quinto do ranking relativo", color: "#46C5DF" },
-  next30: { label: "20–50%", description: "Da faixa de 20% até metade do ranking", color: "#A78BFA" },
-  remaining: { label: "Demais", description: "Segunda metade do ranking", color: "#82938F" },
+  top20: { label: "Top 20%", description: "Primeiro quinto do ranking relativo", color: "#2c54a4" },
+  next30: { label: "20–50%", description: "Da faixa de 20% até metade do ranking", color: "#e0a207" },
+  remaining: { label: "Demais", description: "Segunda metade do ranking", color: "#929297" },
 };
 
 function formatNumber(value: number, digits = 1) {
