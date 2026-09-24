@@ -362,7 +362,7 @@ const neighborhoods = geography.features.map((feature) => {
     },
     rainfall: {
       ...rainfall,
-      status: "LIVE",
+      status: "SNAPSHOT",
       granularity: "NEIGHBORHOOD_INTERPOLATION",
       method: "IDW p=2 das quatro estações válidas mais próximas",
     },

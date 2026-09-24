@@ -41,31 +41,34 @@ function calculateBounds(features) {
   return bounds;
 }
 
-test("renderiza a ficha padronizada dos bairros sem atribuição sintética de doença", async () => {
+test("renderiza a V2 operacional sem atribuição sintética de doença", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
   assert.match(html, /<title>[^<]*Recife[^<]*<\/title>/i);
-  assert.match(html, /Painel territorial de indicadores/i);
-  assert.match(html, /94 bairros[^<]*4 indicadores padronizados/i);
+  assert.match(html, /Prioridade de atenção/i);
+  assert.match(html, /V1 clássica/i);
+  assert.match(html, /bairros mapeados/i);
   assert.match(html, /Boa Viagem/i);
-  assert.match(html, /Índice de saneamento básico/i);
-  assert.match(html, /Índice pluviométrico/i);
-  assert.match(html, /Altura da maré/i);
+  assert.match(html, /Saneamento/i);
+  assert.match(html, /Chuva em 24 h/i);
+  assert.match(html, /Maré de referência/i);
   assert.match(html, /Histórico epidemiológico/i);
-  assert.match(html, /As cores do mapa representam somente faixas de cobertura de saneamento/i);
-  assert.match(html, /não atribuem doença nem diagnóstico/i);
+  assert.match(html, /A chuva está desatualizada/i);
+  assert.match(html, /não deve ser tratado como tempo real/i);
   assert.match(html, /Porto do Recife/i);
-  assert.match(html, /Ranking de prioridades/i);
-  assert.match(html, /Selecionado no ranking/i);
-  assert.match(html, /Contexto municipal/i);
-  assert.match(html, /não altera a ordem/i);
-  assert.match(html, /Triagem operacional relativa/i);
-  assert.match(html, /data-testid="priority-ranking"/i);
+  assert.match(html, /Onde agir primeiro/i);
+  assert.match(html, /Por que priorizar/i);
+  assert.match(html, /Próximos passos orientativos/i);
+  assert.match(html, /Atualizar todas as fontes/i);
+  assert.match(html, /Localizar território/i);
+  assert.match(html, /Triagem relativa e provisória/i);
+  assert.match(html, /data-testid="tyde-v2"/i);
+  assert.match(html, /data-testid="v2-version-switch"/i);
   assert.doesNotMatch(html, /Leptospirose|Doenças diarreicas|Semáforos acionados|214 sensores|190 sensores/i);
-  assert.doesNotMatch(html, /Prioridade de atenção|risco atual de [^<]+/i);
+  assert.doesNotMatch(html, /risco atual de [^<]+/i);
 });
 
 test("mantém a malha oficial completa e válida dos 94 bairros", async () => {
@@ -108,9 +111,14 @@ test("mantém a malha oficial completa e válida dos 94 bairros", async () => {
 });
 
 test("mantém mapa navegável e metodologia territorial explícita", async () => {
-  const [page, mapComponent, globalStyles, packageJson, displayGeometry] = await Promise.all([
+  const [page, mapComponent, v2Component, communicationPanel, liveMonitor, neighborhoodCommand, tidePanel, globalStyles, packageJson, displayGeometry] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/InteractiveMap.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/v2/TydeV2.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/v2/CommunicationPanel.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/v2/LiveMonitor.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/v2/NeighborhoodCommand.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/v2/TidePanel.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
     readFile(new URL("../app/recife-neighborhoods-map.json", import.meta.url), "utf8"),
@@ -125,8 +133,18 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(page, /tideAt/);
   assert.match(page, /buildPriorityRanking/);
   assert.match(page, /PriorityRanking/);
+  assert.match(page, /TydeV2/);
+  assert.match(page, /V2 operacional/);
   assert.match(page, /startResize/);
   assert.match(page, /toggleTheme/);
+  assert.match(v2Component, /Atualizar todas as fontes/);
+  assert.match(v2Component, /CommunicationPanel/);
+  assert.match(communicationPanel, /Comunicação operacional/);
+  assert.match(communicationPanel, /localStorage/);
+  assert.match(liveMonitor, /Monitor territorial ao vivo/);
+  assert.match(neighborhoodCommand, /Ctrl F/);
+  assert.match(neighborhoodCommand, /onSelect\(firstMatch\.code\)/);
+  assert.match(tidePanel, /Próximos eventos oficiais/);
   assert.doesNotMatch(page, /startViewTransition|flushSync/);
   assert.match(mapComponent, /maplibre-gl/);
   assert.match(mapComponent, /coverageColorExpression/);
@@ -135,6 +153,10 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(mapComponent, /tideHeightMeters/);
   assert.match(mapComponent, /epidemiologyRecords/);
   assert.match(mapComponent, /map\.once\("style\.load"/);
+  assert.match(mapComponent, /Mapa indisponível/);
+  assert.match(mapComponent, /Tentar novamente/);
+  assert.match(mapComponent, /map-degraded/);
+  assert.match(mapComponent, /colorExpressionFor/);
   assert.doesNotMatch(mapComponent, /light-basemap/);
   assert.match(mapComponent, /const recifeBounds/);
   assert.match(mapComponent, /const recifeMaxBounds/);

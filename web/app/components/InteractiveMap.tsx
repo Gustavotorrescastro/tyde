@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus, ScanLine } from "lucide-react";
+import { AlertTriangle, Minus, Plus, RefreshCw, ScanLine } from "lucide-react";
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -24,15 +24,22 @@ export type NeighborhoodProperties = {
   epidemiologyRecords: number;
   epidemiologyPeriod: string;
   coverageBand: CoverageBand;
+  priorityBand?: SignalBand;
+  rainfallBand?: SignalBand;
+  epidemiologyBand?: SignalBand;
 };
 
 export type NeighborhoodCollection = FeatureCollection<Polygon | MultiPolygon, NeighborhoodProperties>;
+
+export type MapIndicatorMode = "priority" | "sanitation" | "rainfall" | "epidemiology";
+type SignalBand = "critical" | "watch" | "stable";
 
 type ContextMapProps = {
   collection: NeighborhoodCollection;
   selectedCode: string;
   theme: "dark" | "light";
   onSelect: (code: string) => void;
+  mode?: MapIndicatorMode;
 };
 
 const coverageColorExpression: ExpressionSpecification = [
@@ -42,6 +49,12 @@ const coverageColorExpression: ExpressionSpecification = [
   "intermediate", "#e0a207",
   "#e01f26",
 ];
+
+function colorExpressionFor(mode: MapIndicatorMode): ExpressionSpecification {
+  if (mode === "sanitation") return coverageColorExpression;
+  const property = mode === "priority" ? "priorityBand" : mode === "rainfall" ? "rainfallBand" : "epidemiologyBand";
+  return ["match", ["get", property], "critical", "#e01f26", "watch", "#e0a207", "#05953f"];
+}
 
 const mapStyle: StyleSpecification = {
   version: 8,
@@ -120,7 +133,7 @@ function formatNumber(value: number, digits = 1) {
   }).format(value);
 }
 
-export default function InteractiveMap({ collection, selectedCode, theme, onSelect }: ContextMapProps) {
+export default function InteractiveMap({ collection, selectedCode, theme, onSelect, mode = "sanitation" }: ContextMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<MapLibrePopup | null>(null);
@@ -128,6 +141,9 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   const selectedCodeRef = useRef(selectedCode);
   const onSelectRef = useRef(onSelect);
   const [ready, setReady] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [basemapWarning, setBasemapWarning] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => { collectionRef.current = collection; }, [collection]);
   useEffect(() => { selectedCodeRef.current = selectedCode; }, [selectedCode]);
@@ -137,26 +153,51 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     let disposed = false;
     let resizeObserver: ResizeObserver | null = null;
     let resizeFrame: number | null = null;
+    let loadTimeout: number | null = null;
+
+    const fail = (message: string) => {
+      if (disposed) return;
+      if (loadTimeout !== null) window.clearTimeout(loadTimeout);
+      setReady(false);
+      setMapError(message);
+    };
+
+    loadTimeout = window.setTimeout(() => {
+      fail("O mapa demorou mais do que o esperado para iniciar.");
+    }, 10_000);
 
     void import("maplibre-gl").then(({ Map, Popup }) => {
       if (disposed || !containerRef.current || mapRef.current) return;
-      const map = new Map({
-        container: containerRef.current,
-        style: mapStyle,
-        center: [-34.936, -8.052],
-        zoom: 11.1,
-        minZoom: 9.5,
-        maxZoom: 18,
-        maxBounds: recifeMaxBounds,
-        renderWorldCopies: false,
-        attributionControl: { compact: true },
-        dragRotate: false,
-        pitchWithRotate: false,
-      });
+      let map: MapLibreMap;
+      try {
+        map = new Map({
+          container: containerRef.current,
+          style: mapStyle,
+          center: [-34.936, -8.052],
+          zoom: 11.1,
+          minZoom: 9.5,
+          maxZoom: 18,
+          maxBounds: recifeMaxBounds,
+          renderWorldCopies: false,
+          attributionControl: { compact: true },
+          dragRotate: false,
+          pitchWithRotate: false,
+        });
+      } catch {
+        fail("O navegador não conseguiu iniciar a visualização geográfica.");
+        return;
+      }
       map.touchZoomRotate.disableRotation();
       const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 12 });
       mapRef.current = map;
       popupRef.current = popup;
+
+      map.on("error", (event) => {
+        const sourceId = "sourceId" in event && typeof event.sourceId === "string" ? event.sourceId : "";
+        if (sourceId === "basemap" || String(event.error?.message ?? "").toLowerCase().includes("tile")) {
+          setBasemapWarning(true);
+        }
+      });
 
       if (typeof ResizeObserver !== "undefined") {
         const scheduleResize = () => {
@@ -172,6 +213,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
 
       map.once("style.load", () => {
         if (disposed) return;
+        if (loadTimeout !== null) window.clearTimeout(loadTimeout);
         map.addSource("neighborhoods", { type: "geojson", data: collectionRef.current, promoteId: "code" });
         map.addLayer({
           id: "neighborhood-context-fill",
@@ -242,10 +284,13 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
         map.fitBounds(recifeBounds, { padding: 32, maxZoom: 12, duration: 0 });
         setReady(true);
       });
+    }).catch(() => {
+      fail("Não foi possível carregar o motor do mapa.");
     });
 
     return () => {
       disposed = true;
+      if (loadTimeout !== null) window.clearTimeout(loadTimeout);
       resizeObserver?.disconnect();
       if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame);
       popupRef.current?.remove();
@@ -253,7 +298,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
       popupRef.current = null;
       mapRef.current = null;
     };
-  }, []);
+  }, [retryKey]);
 
   useEffect(() => {
     const source = mapRef.current?.getSource("neighborhoods") as GeoJSONSource | undefined;
@@ -286,19 +331,40 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     map.setPaintProperty("neighborhood-selected-line", "line-color", light ? "#2c54a4" : "#e0a207");
   }, [ready, theme]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const expression = colorExpressionFor(mode);
+    map.setPaintProperty("neighborhood-context-fill", "fill-color", expression);
+    map.setPaintProperty("neighborhood-selected-fill", "fill-color", expression);
+  }, [mode, ready]);
+
   function showOverview() {
     mapRef.current?.fitBounds(recifeBounds, { padding: 32, maxZoom: 12, duration: cameraDuration(500) });
   }
 
   return (
-    <div className="interactive-map" data-testid="neighborhood-context-map" aria-busy={!ready} aria-label="Mapa dos indicadores padronizados dos bairros do Recife">
+    <div className="interactive-map" data-testid="neighborhood-context-map" aria-busy={!ready && !mapError} aria-label="Mapa dos indicadores padronizados dos bairros do Recife">
       <div ref={containerRef} className="map-canvas" />
       <div className="map-controls" aria-label="Controles do mapa">
         <button type="button" onClick={() => mapRef.current?.zoomIn({ duration: cameraDuration(260) })} aria-label="Aumentar zoom" title="Aumentar zoom" disabled={!ready}><Plus size={17} /></button>
         <button type="button" onClick={() => mapRef.current?.zoomOut({ duration: cameraDuration(260) })} aria-label="Diminuir zoom" title="Diminuir zoom" disabled={!ready}><Minus size={17} /></button>
         <button type="button" onClick={showOverview} aria-label="Ver todos os bairros" title="Ver todos os bairros" disabled={!ready}><ScanLine size={17} /></button>
       </div>
-      {!ready && <div className="map-loading">Carregando indicadores territoriais...</div>}
+      {!ready && !mapError && <div className="map-loading" role="status">Carregando indicadores territoriais...</div>}
+      {basemapWarning && ready && <div className="map-degraded" role="status"><AlertTriangle size={14} /> Mapa-base indisponível; a malha local continua ativa.</div>}
+      {mapError && (
+        <div className="map-error" role="alert">
+          <AlertTriangle size={20} />
+          <strong>Mapa indisponível</strong>
+          <span>{mapError} Os indicadores e a lista de bairros continuam disponíveis.</span>
+          <button type="button" onClick={() => {
+            setMapError(null);
+            setBasemapWarning(false);
+            setRetryKey((value) => value + 1);
+          }}><RefreshCw size={15} /> Tentar novamente</button>
+        </div>
+      )}
     </div>
   );
 }

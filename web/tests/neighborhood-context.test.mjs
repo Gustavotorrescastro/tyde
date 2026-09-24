@@ -28,6 +28,7 @@ test("padroniza os quatro indicadores para exatamente os 94 bairros oficiais", (
 
     assert.ok(Number.isFinite(neighborhood.rainfall.rainfall24hMm), `${neighborhood.name}: chuva ausente`);
     assert.ok(neighborhood.rainfall.rainfall24hMm >= 0);
+    assert.equal(neighborhood.rainfall.status, "SNAPSHOT");
     assert.equal(neighborhood.rainfall.granularity, "NEIGHBORHOOD_INTERPOLATION");
     assert.ok(neighborhood.rainfall.stationsUsed.length >= 1);
     assert.ok(Date.parse(neighborhood.rainfall.oldestObservedAt) <= Date.parse(neighborhood.rainfall.observedAt));

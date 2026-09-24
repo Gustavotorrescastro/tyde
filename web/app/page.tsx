@@ -22,6 +22,8 @@ import {
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useMemo, useState } from "react";
 import InteractiveMap, { type NeighborhoodCollection } from "./components/InteractiveMap";
 import { PriorityRanking } from "./components/PriorityRanking";
+import { TydeV2 } from "./components/v2/TydeV2";
+import "./components/v2/TydeV2.css";
 import NeighborhoodContextJson from "./neighborhood-context.json";
 import RecifeGeometry from "./recife-neighborhoods-map.json";
 import Tide2026Json from "./tide-2026.json";
@@ -36,6 +38,7 @@ import { buildPriorityRanking } from "../lib/priority-ranking.js";
 
 type Theme = "dark" | "light";
 type RightPanelView = "ranking" | "details";
+type AppVersion = "v1" | "v2";
 
 const contextData = NeighborhoodContextJson as unknown as NeighborhoodContextDataset;
 const tideData = Tide2026Json as unknown as TideDataset;
@@ -78,6 +81,7 @@ function tideTrendLabel(trend: "rising" | "falling" | "turning" | undefined) {
 }
 
 export default function NeighborhoodIndicatorsDashboard() {
+  const [appVersion, setAppVersion] = useState<AppVersion>("v2");
   const [selectedCode, setSelectedCode] = useState(defaultNeighborhood.code);
   const [theme, setTheme] = useState<Theme>("dark");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
@@ -143,6 +147,28 @@ export default function NeighborhoodIndicatorsDashboard() {
 
   const period = `${selected.epidemiology.period.startYear}–${selected.epidemiology.period.endYear}`;
 
+  if (appVersion === "v2") {
+    return (
+      <TydeV2
+        contextData={contextData}
+        geography={geography}
+        priorityRanking={priorityRanking}
+        tideSnapshot={tideSnapshot}
+        tideEvents={tideData.events}
+        tideSource={{
+          name: tideData.metadata.provider,
+          station: tideData.metadata.station,
+          url: tideData.metadata.sourceUrl,
+          referenceDatum: tideData.metadata.referenceDatum,
+          meanLevelMeters: tideData.metadata.meanLevelMeters,
+          stationCoordinates: tideData.metadata.stationCoordinates,
+        }}
+        initialSelectedCode={defaultNeighborhood.code}
+        onVersionChange={setAppVersion}
+      />
+    );
+  }
+
   return (
     <main className="network-app" data-theme={theme}>
       <header className="network-header">
@@ -150,6 +176,7 @@ export default function NeighborhoodIndicatorsDashboard() {
         <div className="network-brand" aria-label="TYDE"><span className="network-logo-image" aria-hidden="true" /></div>
         <div className="network-header-actions">
           <span className="header-update"><Radio size={13} /> 94 bairros · 4 indicadores padronizados</span>
+          <button type="button" className="version-toggle" onClick={() => setAppVersion("v2")} aria-label="Abrir a versão operacional V2">V2 operacional</button>
           <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"} title={theme === "dark" ? "Tema claro" : "Tema escuro"}>
             <Sun size={16} className="theme-sun" />
             <Moon size={16} className="theme-moon" />

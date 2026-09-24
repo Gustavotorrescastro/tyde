@@ -1,8 +1,8 @@
-# TYDE — Rede Bairros Autocuidadores
+# TYDE — Inteligência territorial para o Recife
 
-Interface territorial para monitorar uma rede demonstrativa de sensores físicos de baixo custo nos 94 bairros do Recife. O produto conecta leituras hiperlocais de lixo, esgoto e nível da água ao conceito do **Semáforo de Saúde Única**, apoiando a prevenção de arboviroses, leptospirose e doenças diarreicas agudas.
+Workspace territorial para apoiar a priorização preventiva nos 94 bairros do Recife. O produto organiza saneamento, chuva, maré e histórico epidemiológico, declara a escala e a idade de cada dado e transforma o conjunto em uma fila operacional provisória.
 
-A proposta é co-desenvolvida por ARIES, CESAR School, Secretaria de Saúde do Recife e moradores.
+O repositório mantém duas experiências selecionáveis: a V1 clássica e a V2 operacional. A V2 é a tela inicial e enfatiza rastreabilidade, qualidade dos dados, justificativa do ranking e próximos passos orientativos.
 
 ## Comandos
 
@@ -19,38 +19,38 @@ npm test
 
 ## Experiência
 
-- mapa único para acompanhar simultaneamente todos os sensores da rede;
+- botão para alternar entre a V1 e a V2 sem remover a experiência anterior;
+- mapa navegável com modos de prioridade, saneamento, chuva e histórico epidemiológico;
 - 94 bairros oficiais, agrupados nas RPAs 1 a 6;
-- nós demonstrativos de lixo e obstrução, saneamento e esgoto, e nível da água;
-- conectividade dos sensores via cenário ESP32, LoRa e gateways instalados em Upinhas e USFs;
-- marcadores e bairros classificados somente por severidade leve, moderada ou grave;
-- Semáforo de Saúde Única separado, com estados regular, arboviroses, leptospirose e DDA;
-- lista de prioridade baseada em severidade dos marcadores, histórico epidemiológico, ameaça climática e condição hidrológica;
-- filtros por doença, RPA e busca territorial;
-- painel do sensor selecionado com leitura, bateria, último pacote e caminho da rede Mesh;
-- laterais recolhíveis e redimensionáveis, com mapa adaptável ao espaço disponível;
+- fila de atenção baseada em déficit de saneamento, chuva acumulada e histórico epidemiológico;
+- explicação dos fatores do índice para o bairro selecionado;
+- indicação explícita de snapshot desatualizado, escala geográfica e limitações;
+- próximos passos orientativos, sem diagnóstico ou alerta oficial;
+- fallback do mapa com timeout, modo degradado e nova tentativa;
 - temas claro e escuro com transição visual suave;
-- cruzamento conceitual com pluviometria da APAC, tábua de marés do Porto do Recife e vulnerabilidade do e-SUS;
 - layout responsivo para desktop, tablet e celular.
 
 ## Escala e estado dos dados
 
 A malha armazenada em `app/recife-neighborhoods.json` é oficial e contém os 94 bairros, RPAs, microrregiões, áreas e o bbox do Recife.
 
-As leituras dos sensores, estados do semáforo e pontuações de propensão sanitária são **demonstrativas**. Elas são geradas de forma determinística no frontend para validar a experiência enquanto os dispositivos e conectores reais ainda não estão disponíveis. A interface identifica essa condição explicitamente.
+O ranking é uma **triagem relativa e provisória**, não um diagnóstico, previsão de doença ou alerta oficial. O snapshot de chuva armazenado no repositório é rotulado como tal e não deve ser interpretado como tempo real. A V2 mostra a data observada e preserva o último dado válido quando a origem não pode ser atualizada.
 
-## Arquitetura prevista
+## Integrações previstas
 
-- sensores mecânicos de lixo e obstrução em ecobarreiras e grades;
-- sensores de condutividade elétrica para saneamento e esgoto;
-- sensores de nível para água de canais e alagamentos;
-- microcontroladores ESP32 e comunicação Mesh por LoRa;
-- gateways LoRaWAN conectados à infraestrutura institucional de saúde;
-- integração futura com APAC, Porto do Recife, e-SUS e bases municipais.
+- APAC: chuva acumulada e condição hidrológica;
+- CEMADEN: estações pluviométricas e hidrológicas;
+- Recife Dados Abertos: Defesa Civil, abrigos e infraestrutura;
+- Ministério da Saúde: sinal epidemiológico municipal;
+- CHM: previsão de maré do Porto do Recife;
+- SISAGUA: qualidade da água.
 
 ## Fontes atuais
 
-- Prefeitura do Recife — Portal de Dados Abertos: limites, nomes, RPAs, microrregiões e áreas dos bairros, sob licença ODbL;
+- Prefeitura do Recife — Portal de Dados Abertos: limites, nomes, RPAs, microrregiões, áreas dos bairros e histórico epidemiológico;
+- IBGE — Censo 2022: população e características domiciliares por bairro;
+- APAC/SIRH — chuva acumulada por estação, interpolada e armazenada como snapshot;
+- CHM — tábua oficial de maré do Porto do Recife para 2026;
 - OpenStreetMap: mapa-base e atribuição cartográfica.
 
 Nenhuma chave de API é necessária para executar o protótipo atual.
