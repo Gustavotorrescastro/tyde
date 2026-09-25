@@ -25,17 +25,20 @@ import {
   Waves,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import InteractiveMap, { type NeighborhoodCollection } from "../InteractiveMap";
-import { CommunicationPanel } from "./CommunicationPanel";
-import { LiveMonitor, type MonitorEvent } from "./LiveMonitor";
+import type { MonitorEvent } from "./LiveMonitor";
 import { NeighborhoodCommand, type NeighborhoodCommandItem } from "./NeighborhoodCommand";
-import { TidePanel, type TideSourceDetails } from "./TidePanel";
+import type { TideSourceDetails } from "./TidePanel";
 import { tideAt, type NeighborhoodContext, type NeighborhoodContextDataset, type TideEvent, type TideSnapshot } from "../../../lib/neighborhood-context";
 import type { PriorityRankingEntry } from "../../../lib/priority-ranking.js";
 
+const CommunicationPanel = lazy(() => import("./CommunicationPanel").then((module) => ({ default: module.CommunicationPanel })));
+const LiveMonitor = lazy(() => import("./LiveMonitor").then((module) => ({ default: module.LiveMonitor })));
+const TidePanel = lazy(() => import("./TidePanel").then((module) => ({ default: module.TidePanel })));
+
 export type TydeV2Theme = "light" | "dark";
-export type TydeV2Indicator = "priority" | "sanitation" | "rainfall" | "epidemiology";
+export type TydeV2Indicator = "priority" | "sanitation" | "rainfall" | "epidemiology" | "tide";
 
 type SourceRefreshResult = {
   id: string;
@@ -60,6 +63,7 @@ const INDICATORS: Array<{ id: TydeV2Indicator; label: string; railLabel: string;
   { id: "sanitation", label: "Cobertura de saneamento", railLabel: "Saneamento", icon: Droplets, description: "Água, esgoto e coleta domiciliar" },
   { id: "rainfall", label: "Chuva acumulada em 24 h", railLabel: "Chuva", icon: CloudRain, description: "Snapshot interpolado entre estações" },
   { id: "epidemiology", label: "Histórico epidemiológico", railLabel: "Histórico", icon: Activity, description: "Registros agregados de 2021 a 2025" },
+  { id: "tide", label: "Tábua de maré", railLabel: "Maré", icon: Waves, description: "Referência municipal do Porto do Recife" },
 ];
 
 const INDICATOR_LEGENDS: Record<TydeV2Indicator, [string, string, string]> = {
@@ -67,6 +71,7 @@ const INDICATOR_LEGENDS: Record<TydeV2Indicator, [string, string, string]> = {
   sanitation: ["Alta", "Intermediária", "Baixa"],
   rainfall: ["< 10 mm", "10–29,9 mm", "≥ 30 mm"],
   epidemiology: ["Pressão baixa", "Intermediária", "Alta"],
+  tide: ["Maré baixa", "Intermediária", "Maré alta"],
 };
 
 function formatNumber(value: number, digits = 0) {
@@ -86,6 +91,13 @@ function trendLabel(trend: TideSnapshot["trend"] | undefined) {
   if (trend === "rising") return "enchendo";
   if (trend === "falling") return "vazando";
   return "na virada";
+}
+
+function tideBandFor(snapshot: TideSnapshot | null) {
+  if (!snapshot) return "stable" as const;
+  if (snapshot.heightMeters >= 2) return "critical" as const;
+  if (snapshot.heightMeters >= 1) return "watch" as const;
+  return "stable" as const;
 }
 
 function priorityLabel(priority: PriorityRankingEntry | undefined) {
@@ -130,6 +142,7 @@ export function TydeV2({
   );
   const byCode = useMemo(() => new Map(contextData.neighborhoods.map((item) => [item.code, item])), [contextData.neighborhoods]);
   const priorityByCode = useMemo(() => new Map(priorityRanking.map((item) => [item.code, item])), [priorityRanking]);
+  const rpaByCode = useMemo(() => new Map(geography.features.map((item) => [item.properties.code, item.properties.rpa])), [geography.features]);
   const defaultCode = initialSelectedCode ?? priorityRanking[0]?.code ?? sortedNeighborhoods[0]?.code ?? "";
   const [selectedCode, setSelectedCode] = useState(defaultCode);
   const [theme, setTheme] = useState<TydeV2Theme>(initialTheme);
@@ -145,20 +158,12 @@ export function TydeV2({
   const [sourceChecks, setSourceChecks] = useState<SourceRefreshResult[]>([]);
   const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [monitorEvents, setMonitorEvents] = useState<MonitorEvent[]>(() => [
-    ...priorityRanking.slice(0, 4).map((item) => ({
+    ...priorityRanking.slice(0, 6).map((item) => ({
       id: `snapshot-${item.code}`,
       time: contextData.metadata.generatedAt,
-      kind: "snapshot" as const,
       region: item.name,
-      message: `Índice ${item.priorityScore}/100 · saneamento ${formatNumber(item.sanitationIndex, 1)}% · chuva ${formatNumber(item.rainfall24hMm, 1)} mm.`,
+      message: `Status atualizado em: ${item.name}. Prioridade #${item.position}, índice ${item.priorityScore}/100.`,
     })),
-    {
-      id: "snapshot-ready",
-      time: contextData.metadata.generatedAt,
-      kind: "system" as const,
-      region: "RECIFE",
-      message: "Snapshot territorial carregado. Aguardando novo ciclo processado.",
-    },
   ]);
 
   useEffect(() => {
@@ -166,7 +171,7 @@ export function TydeV2({
       setCurrentTide(tideAt(new Date().toISOString(), tideEvents));
     }
     const initialUpdate = window.setTimeout(updateTide, 0);
-    const interval = window.setInterval(updateTide, 60_000);
+    const interval = window.setInterval(updateTide, 300_000);
     return () => {
       window.clearTimeout(initialUpdate);
       window.clearInterval(interval);
@@ -185,16 +190,15 @@ export function TydeV2({
       : priorityRanking;
   }, [priorityRanking, query]);
   const neighborhoodCommands = useMemo<NeighborhoodCommandItem[]>(() => sortedNeighborhoods.map((item) => {
-    const feature = geography.features.find((candidate) => candidate.properties.code === item.code);
     const priority = priorityByCode.get(item.code);
     return {
       code: item.code,
       name: item.name,
-      rpa: feature?.properties.rpa,
+      rpa: rpaByCode.get(item.code),
       priorityPosition: priority?.position,
       priorityScore: priority?.priorityScore,
     };
-  }), [geography.features, priorityByCode, sortedNeighborhoods]);
+  }), [priorityByCode, rpaByCode, sortedNeighborhoods]);
 
   function selectNeighborhood(code: string, origin: "busca" | "mapa" | "ranking" = "mapa") {
     if (code === selectedCode) return;
@@ -205,9 +209,8 @@ export function TydeV2({
     setMonitorEvents((current) => [{
       id: `territory-${Date.now()}`,
       time: new Date().toISOString(),
-      kind: "territory",
       region: next.name,
-      message: `Foco alterado pela ${origin}. Prioridade #${priority?.position ?? "—"}, índice ${priority?.priorityScore ?? "—"}/100.`,
+      message: `Status atualizado em: ${next.name}. Seleção pela ${origin}; prioridade #${priority?.position ?? "—"}, índice ${priority?.priorityScore ?? "—"}/100.`,
     }, ...current].slice(0, 40));
   }
 
@@ -223,7 +226,7 @@ export function TydeV2({
           ...feature.properties,
           sanitationIndex: context.sanitation.index,
           rainfall24hMm: context.rainfall.rainfall24hMm,
-          tideHeightMeters: currentTide?.heightMeters ?? 0,
+          tideHeightMeters: tideSnapshot?.heightMeters ?? 0,
           epidemiologyRecords: context.epidemiology.totalRecords,
           epidemiologyPeriod: `${context.epidemiology.period.startYear}–${context.epidemiology.period.endYear}`,
           coverageBand: context.sanitation.index >= 90 ? "high" : context.sanitation.index >= 75 ? "intermediate" : "low",
@@ -233,7 +236,7 @@ export function TydeV2({
         },
       };
     }),
-  }) as NeighborhoodCollection, [byCode, currentTide, geography, priorityByCode]);
+  }) as NeighborhoodCollection, [byCode, geography, priorityByCode, tideSnapshot?.heightMeters]);
 
   if (!selected) return null;
 
@@ -267,23 +270,9 @@ export function TydeV2({
       });
       setLastCheckedAt(payload.checkedAt);
       setRefreshStatus("success");
-      setMonitorEvents((current) => [{
-        id: `source-${Date.now()}`,
-        time: payload.checkedAt,
-        kind: "source",
-        region: sourceIds?.length === 1 ? sourceIds[0].toLocaleUpperCase("pt-BR") : "FONTES",
-        message: `${payload.sources.filter((source) => source.available).length} de ${payload.sources.length} conexões responderam. Os indicadores mantêm o último ciclo processado.`,
-      }, ...current].slice(0, 40));
       window.setTimeout(() => setRefreshStatus("idle"), 5_000);
     } catch {
       setRefreshStatus("error");
-      setMonitorEvents((current) => [{
-        id: `source-error-${Date.now()}`,
-        time: new Date().toISOString(),
-        kind: "source",
-        region: "FONTES",
-        message: "A verificação de conexão falhou antes de atualizar os dados territoriais.",
-      }, ...current].slice(0, 40));
       window.setTimeout(() => setRefreshStatus("idle"), 5_000);
     }
   }
@@ -321,7 +310,7 @@ export function TydeV2({
           <span className="v2-rail-caption">Camadas</span>
           {INDICATORS.map((item) => {
             const Icon = item.icon;
-            return <button key={item.id} type="button" className={indicator === item.id ? "active" : ""} onClick={() => setIndicator(item.id)} aria-pressed={indicator === item.id} title={item.label} data-testid={`v2-indicator-${item.id}`}><Icon size={19} /><span>{item.railLabel}</span></button>;
+            return <button key={item.id} type="button" className={indicator === item.id ? "active" : ""} data-indicator={item.id} onClick={() => setIndicator(item.id)} aria-pressed={indicator === item.id} title={item.label} data-testid={`v2-indicator-${item.id}`}><Icon size={19} /><span>{item.railLabel}</span></button>;
           })}
           <button type="button" className={`v2-rail-monitor ${monitorOpen ? "active" : ""}`} onClick={() => { setMonitorOpen((current) => !current); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={monitorOpen} title="Monitor territorial"><SquareTerminal size={19} /><span>Monitor</span></button>
           <button type="button" className={`v2-rail-communication ${communicationOpen ? "active" : ""}`} onClick={() => { setCommunicationOpen((current) => !current); setMonitorOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={communicationOpen} title="Comunicação operacional"><RadioTower size={19} /><span>Comunicação</span></button>
@@ -329,7 +318,7 @@ export function TydeV2({
         </nav>
 
         <section className="v2-map-stage" aria-label="Mapa operacional do Recife">
-          <InteractiveMap collection={mapCollection} selectedCode={selected.code} theme={theme} onSelect={(code) => selectNeighborhood(code, "mapa")} mode={indicator} />
+          <InteractiveMap collection={mapCollection} selectedCode={selected.code} theme={theme} onSelect={(code) => selectNeighborhood(code, "mapa")} mode={indicator} tideBand={tideBandFor(currentTide)} tideHeightMeters={currentTide?.heightMeters} />
 
           <div className="v2-map-readout">
             <span>{indicatorMeta.description}</span>
@@ -339,6 +328,7 @@ export function TydeV2({
               <span><i className="watch" />{INDICATOR_LEGENDS[indicator][1]}</span>
               <span><i className="critical" />{INDICATOR_LEGENDS[indicator][2]}</span>
             </div>
+            {indicator === "tide" ? <button type="button" className="v2-open-tide" onClick={() => { setTideOpen(true); setQueueOpen(false); setCommunicationOpen(false); setMonitorOpen(false); }}><Waves size={13} /> Abrir tábua completa</button> : null}
           </div>
 
           <button type="button" className={`v2-queue-trigger ${queueOpen ? "is-open" : ""}`} onClick={() => { setQueueOpen(!queueOpen); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); }} aria-expanded={queueOpen} aria-controls="v2-priority-queue"><ListFilter size={17} /><span>Fila de prioridade</span><b>{priorityRanking.length}</b></button>
@@ -353,9 +343,11 @@ export function TydeV2({
             <p className="v2-queue-note"><AlertTriangle size={13} /> Triagem relativa e provisória. Não é alerta oficial.</p>
           </aside>
 
-          {communicationOpen ? <CommunicationPanel open neighborhoods={sortedNeighborhoods} defaultNeighborhood={selected.name} onClose={() => setCommunicationOpen(false)} /> : null}
-          {monitorOpen ? <LiveMonitor events={monitorEvents} generatedAt={contextData.metadata.generatedAt} sourceRefreshPending={refreshStatus === "loading"} onRefreshSources={() => refreshSources()} onClose={() => setMonitorOpen(false)} /> : null}
-          {tideOpen ? <TidePanel snapshot={currentTide} events={tideEvents} source={tideSource} onClose={() => setTideOpen(false)} /> : null}
+          <Suspense fallback={null}>
+            {communicationOpen ? <CommunicationPanel open neighborhoods={sortedNeighborhoods} defaultNeighborhood={selected.name} onClose={() => setCommunicationOpen(false)} /> : null}
+            {monitorOpen ? <LiveMonitor events={monitorEvents} generatedAt={contextData.metadata.generatedAt} sourceRefreshPending={refreshStatus === "loading"} onRefreshSources={() => refreshSources()} onClose={() => setMonitorOpen(false)} /> : null}
+            {tideOpen ? <TidePanel snapshot={currentTide} events={tideEvents} source={tideSource} onClose={() => setTideOpen(false)} /> : null}
+          </Suspense>
         </section>
 
         <section className="v2-decision-dock" aria-label={`Por que priorizar ${selected.name}`} aria-live="polite">
@@ -364,9 +356,9 @@ export function TydeV2({
             <div><small>Por que priorizar</small><h2>{selected.name}</h2><p>{priorityLabel(selectedPriority)} · #{selectedPriority?.position ?? "—"} de {priorityRanking.length}</p></div>
           </div>
           <div className="v2-dock-metrics">
-            <div className="v2-metric-item"><span className="v2-metric-icon"><Droplets size={15} /></span><span className="v2-metric-copy"><small>Saneamento</small><strong>{formatNumber(selected.sanitation.index, 1)}<em>%</em></strong></span></div>
-            <div className="v2-metric-item"><span className="v2-metric-icon"><CloudRain size={15} /></span><span className="v2-metric-copy"><small>Chuva em 24 h</small><strong>{formatNumber(selected.rainfall.rainfall24hMm, 1)} <em>mm</em></strong></span></div>
-            <div className="v2-metric-item"><span className="v2-metric-icon"><Activity size={15} /></span><span className="v2-metric-copy"><small>Histórico epidemiológico</small><strong>{formatNumber(selected.epidemiology.totalRecords)}</strong></span></div>
+            <div className="v2-metric-item is-sanitation"><span className="v2-metric-icon"><Droplets size={15} /></span><span className="v2-metric-copy"><small>Saneamento</small><strong>{formatNumber(selected.sanitation.index, 1)}<em>%</em></strong></span></div>
+            <div className="v2-metric-item is-rainfall"><span className="v2-metric-icon"><CloudRain size={15} /></span><span className="v2-metric-copy"><small>Chuva em 24 h</small><strong>{formatNumber(selected.rainfall.rainfall24hMm, 1)} <em>mm</em></strong></span></div>
+            <div className="v2-metric-item is-epidemiology"><span className="v2-metric-icon"><Activity size={15} /></span><span className="v2-metric-copy"><small>Histórico epidemiológico</small><strong>{formatNumber(selected.epidemiology.totalRecords)}</strong></span></div>
             <button type="button" className="v2-metric-item v2-tide-shortcut" onClick={() => { setTideOpen(true); setQueueOpen(false); setCommunicationOpen(false); setMonitorOpen(false); }} aria-label="Abrir tábua de maré"><span className="v2-metric-icon"><Waves size={15} /></span><span className="v2-metric-copy"><small>Maré de referência</small><strong>{currentTide ? `${formatNumber(currentTide.heightMeters, 2)} m` : "N/D"}</strong><em>{currentTide ? trendLabel(currentTide.trend) : "Ver tábua"}</em></span><ArrowUpRight size={13} /></button>
           </div>
           <div className="v2-next-actions">

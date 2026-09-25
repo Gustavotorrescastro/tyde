@@ -1,12 +1,11 @@
 "use client";
 
-import { Activity, RefreshCw, SquareTerminal, X } from "lucide-react";
+import { MapPinned, RefreshCw, SquareTerminal, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export type MonitorEvent = {
   id: string;
   time: string;
-  kind: "system" | "territory" | "source" | "snapshot";
   region: string;
   message: string;
 };
@@ -63,18 +62,17 @@ export function LiveMonitor({ events, generatedAt, sourceRefreshPending, onRefre
       </div>
 
       <div className="v2-terminal" role="log" aria-live="polite" aria-label="Eventos territoriais recentes">
-        <div className="v2-terminal-line system"><time>{formatClock(clock)}</time><b>LIVE</b><strong>SISTEMA</strong><p>Canal aberto. Aguardando novos ciclos e interações territoriais.</p></div>
-        {events.map((event) => (
-          <div className={`v2-terminal-line ${event.kind}`} key={event.id}>
+        {events.length ? events.map((event) => (
+          <div className="v2-terminal-line territory" key={event.id}>
             <time>{formatEventTime(event.time)}</time>
-            <b>{event.kind === "territory" ? "FOCO" : event.kind === "source" ? "FONTE" : event.kind === "snapshot" ? "DADO" : "SISTEMA"}</b>
+            <b>ATUALIZAÇÃO</b>
             <strong>{event.region}</strong>
             <p>{event.message}</p>
           </div>
-        ))}
+        )) : <div className="v2-terminal-empty"><MapPinned size={18} /><strong>Nenhuma alteração regional nesta sessão.</strong><span>As próximas mudanças de bairro aparecerão aqui.</span></div>}
       </div>
 
-      <footer><Activity size={13} /><span>“Ao vivo” indica acompanhamento da sessão e das conexões. Indicadores regionais mudam somente quando uma fonte é reprocessada.</span></footer>
+      <footer><MapPinned size={13} /><span>O monitor exibe somente mudanças de status associadas a bairros do Recife.</span></footer>
     </aside>
   );
 }

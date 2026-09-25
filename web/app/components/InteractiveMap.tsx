@@ -31,7 +31,7 @@ export type NeighborhoodProperties = {
 
 export type NeighborhoodCollection = FeatureCollection<Polygon | MultiPolygon, NeighborhoodProperties>;
 
-export type MapIndicatorMode = "priority" | "sanitation" | "rainfall" | "epidemiology";
+export type MapIndicatorMode = "priority" | "sanitation" | "rainfall" | "epidemiology" | "tide";
 type SignalBand = "critical" | "watch" | "stable";
 
 type ContextMapProps = {
@@ -40,6 +40,8 @@ type ContextMapProps = {
   theme: "dark" | "light";
   onSelect: (code: string) => void;
   mode?: MapIndicatorMode;
+  tideBand?: SignalBand;
+  tideHeightMeters?: number | null;
 };
 
 const coverageColorExpression: ExpressionSpecification = [
@@ -50,7 +52,12 @@ const coverageColorExpression: ExpressionSpecification = [
   "#e01f26",
 ];
 
-function colorExpressionFor(mode: MapIndicatorMode): ExpressionSpecification {
+function colorExpressionFor(mode: MapIndicatorMode, tideBand: SignalBand): ExpressionSpecification | string {
+  if (mode === "tide") {
+    if (tideBand === "critical") return "#0057b8";
+    if (tideBand === "watch") return "#008af4";
+    return "#72c7ff";
+  }
   if (mode === "sanitation") return coverageColorExpression;
   const property = mode === "priority" ? "priorityBand" : mode === "rainfall" ? "rainfallBand" : "epidemiologyBand";
   return ["match", ["get", property], "critical", "#e01f26", "watch", "#e0a207", "#05953f"];
@@ -133,13 +140,14 @@ function formatNumber(value: number, digits = 1) {
   }).format(value);
 }
 
-export default function InteractiveMap({ collection, selectedCode, theme, onSelect, mode = "sanitation" }: ContextMapProps) {
+export default function InteractiveMap({ collection, selectedCode, theme, onSelect, mode = "sanitation", tideBand = "stable", tideHeightMeters = null }: ContextMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<MapLibrePopup | null>(null);
   const collectionRef = useRef(collection);
   const selectedCodeRef = useRef(selectedCode);
   const onSelectRef = useRef(onSelect);
+  const tideHeightMetersRef = useRef(tideHeightMeters);
   const [ready, setReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [basemapWarning, setBasemapWarning] = useState(false);
@@ -148,6 +156,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   useEffect(() => { collectionRef.current = collection; }, [collection]);
   useEffect(() => { selectedCodeRef.current = selectedCode; }, [selectedCode]);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
+  useEffect(() => { tideHeightMetersRef.current = tideHeightMeters; }, [tideHeightMeters]);
 
   useEffect(() => {
     let disposed = false;
@@ -266,7 +275,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
             `<strong>${escapeHtml(properties.name)}</strong>`,
             `<span>Saneamento básico: <b>${formatNumber(Number(properties.sanitationIndex))}%</b></span>`,
             `<span>Chuva acumulada (24 h): <b>${formatNumber(Number(properties.rainfall24hMm))} mm</b></span>`,
-            `<span>Maré — Porto do Recife: <b>${formatNumber(Number(properties.tideHeightMeters), 2)} m</b></span>`,
+            `<span>Maré — Porto do Recife: <b>${formatNumber(tideHeightMetersRef.current ?? Number(properties.tideHeightMeters), 2)} m</b></span>`,
             `<span>Histórico epidemiológico (${escapeHtml(properties.epidemiologyPeriod)}): <b>${Number(properties.epidemiologyRecords).toLocaleString("pt-BR")} registros</b></span>`,
           ].join("")).addTo(map);
         });
@@ -311,9 +320,9 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     for (const layerId of ["neighborhood-selected-fill", "neighborhood-selected-line"]) {
       map.setFilter(layerId, ["==", ["to-string", ["get", "code"]], String(selectedCode)]);
     }
-    const feature = collection.features.find((item) => String(item.properties.code) === String(selectedCode));
+    const feature = collectionRef.current.features.find((item) => String(item.properties.code) === String(selectedCode));
     if (feature) map.fitBounds(featureBounds(feature), { padding: 76, maxZoom: 14.8, duration: cameraDuration(650) });
-  }, [collection, ready, selectedCode]);
+  }, [ready, selectedCode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -334,10 +343,10 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const expression = colorExpressionFor(mode);
+    const expression = colorExpressionFor(mode, tideBand);
     map.setPaintProperty("neighborhood-context-fill", "fill-color", expression);
     map.setPaintProperty("neighborhood-selected-fill", "fill-color", expression);
-  }, [mode, ready]);
+  }, [mode, ready, tideBand]);
 
   function showOverview() {
     mapRef.current?.fitBounds(recifeBounds, { padding: 32, maxZoom: 12, duration: cameraDuration(500) });

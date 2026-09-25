@@ -55,6 +55,7 @@ test("renderiza a V2 operacional sem atribuição sintética de doença", async 
   assert.match(html, /Saneamento/i);
   assert.match(html, /Chuva em 24 h/i);
   assert.match(html, /Maré de referência/i);
+  assert.match(html, /Tábua de maré/i);
   assert.match(html, /Histórico epidemiológico/i);
   assert.match(html, /A chuva está desatualizada/i);
   assert.match(html, /não deve ser tratado como tempo real/i);
@@ -67,6 +68,7 @@ test("renderiza a V2 operacional sem atribuição sintética de doença", async 
   assert.match(html, /Triagem relativa e provisória/i);
   assert.match(html, /data-testid="tyde-v2"/i);
   assert.match(html, /data-testid="v2-version-switch"/i);
+  assert.match(html, /data-testid="v2-indicator-tide"/i);
   assert.doesNotMatch(html, /Leptospirose|Doenças diarreicas|Semáforos acionados|214 sensores|190 sensores/i);
   assert.doesNotMatch(html, /risco atual de [^<]+/i);
 });
@@ -142,6 +144,8 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(communicationPanel, /Comunicação operacional/);
   assert.match(communicationPanel, /localStorage/);
   assert.match(liveMonitor, /Monitor territorial ao vivo/);
+  assert.match(v2Component, /Status atualizado em:/);
+  assert.doesNotMatch(liveMonitor, />SISTEMA<|>FONTE<|>DADO</);
   assert.match(neighborhoodCommand, /Ctrl F/);
   assert.match(neighborhoodCommand, /onSelect\(firstMatch\.code\)/);
   assert.match(tidePanel, /Próximos eventos oficiais/);
@@ -157,6 +161,7 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(mapComponent, /Tentar novamente/);
   assert.match(mapComponent, /map-degraded/);
   assert.match(mapComponent, /colorExpressionFor/);
+  assert.match(mapComponent, /mode === "tide"/);
   assert.doesNotMatch(mapComponent, /light-basemap/);
   assert.match(mapComponent, /const recifeBounds/);
   assert.match(mapComponent, /const recifeMaxBounds/);
