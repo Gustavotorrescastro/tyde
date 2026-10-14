@@ -3,7 +3,6 @@
 import {
   Activity,
   AlertTriangle,
-  ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
   CloudRain,
@@ -55,7 +54,6 @@ export type TydeV2Props = {
   tideSource: TideSourceDetails;
   initialSelectedCode?: string;
   initialTheme?: TydeV2Theme;
-  onVersionChange?: (version: "v1" | "v2") => void;
 };
 
 const INDICATORS: Array<{ id: TydeV2Indicator; label: string; railLabel: string; icon: typeof Activity; description: string }> = [
@@ -134,7 +132,6 @@ export function TydeV2({
   tideSource,
   initialSelectedCode,
   initialTheme = "light",
-  onVersionChange,
 }: TydeV2Props) {
   const sortedNeighborhoods = useMemo(
     () => [...contextData.neighborhoods].sort((left, right) => left.name.localeCompare(right.name, "pt-BR")),
@@ -301,7 +298,6 @@ export function TydeV2({
         <div className="v2-command-actions">
           <button type="button" className="v2-square-button" onClick={() => refreshSources()} disabled={refreshStatus === "loading"} aria-label="Atualizar todas as fontes" title="Atualizar todas as fontes" data-testid="v2-refresh-sources"><RefreshCw size={18} className={refreshStatus === "loading" ? "is-spinning" : ""} /></button>
           <button type="button" className="v2-square-button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Ativar tema ${theme === "light" ? "escuro" : "claro"}`} title={`Tema ${theme === "light" ? "escuro" : "claro"}`} data-testid="v2-theme-toggle">{theme === "light" ? <Moon size={18} /> : <Sun size={18} />}</button>
-          {onVersionChange ? <button type="button" className="v2-classic-button" onClick={() => onVersionChange("v1")} data-testid="v2-version-switch"><ArrowLeft size={15} /> V1 clássica</button> : null}
         </div>
       </header>
 
