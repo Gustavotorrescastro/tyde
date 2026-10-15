@@ -343,6 +343,19 @@ export function TydeV2({
     return sourceChecks.find((source) => source.id === id);
   }
 
+  const mapReadout = (
+    <div className="v2-map-readout">
+      <span>{indicatorDescription}</span>
+      <h2>{indicatorLabel}</h2>
+      <div className="v2-map-legend" aria-label={`Legenda de ${indicatorLabel}`}>
+        <span><i className="stable" />{indicatorLegend[0]}</span>
+        <span><i className="watch" />{indicatorLegend[1]}</span>
+        <span><i className="critical" />{indicatorLegend[2]}</span>
+      </div>
+      {indicator === "tide" ? <button type="button" className="v2-open-tide" onClick={() => { setTideOpen(true); setQueueOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setProgressOpen(false); setGoalsOpen(false); }}><Waves size={13} /> Abrir tábua completa</button> : null}
+    </div>
+  );
+
   return (
     <main className={`tyde-v2 ${theme === "dark" ? "is-dark" : "is-light"}`} data-testid="tyde-v2" data-theme={theme}>
       <header className="v2-commandbar">
@@ -385,24 +398,29 @@ export function TydeV2({
         </nav>
 
         <section className="v2-map-stage" aria-label="Mapa operacional do Recife">
-          <InteractiveMap collection={mapCollection} selectedCode={selected.code} theme={theme} onSelect={(code) => selectNeighborhood(code, "mapa")} mode={indicator} tideBand={tideBandFor(currentTide)} tideHeightMeters={currentTide?.heightMeters} />
+          <InteractiveMap
+            collection={mapCollection}
+            selectedCode={selected.code}
+            theme={theme}
+            onSelect={(code) => selectNeighborhood(code, "mapa")}
+            mode={indicator}
+            tideBand={tideBandFor(currentTide)}
+            tideHeightMeters={currentTide?.heightMeters}
+            overlay={mapReadout}
+          />
 
-          <div className="v2-map-readout">
-            <span>{indicatorDescription}</span>
-            <h2>{indicatorLabel}</h2>
-            <div className="v2-map-legend" aria-label={`Legenda de ${indicatorLabel}`}>
-              <span><i className="stable" />{indicatorLegend[0]}</span>
-              <span><i className="watch" />{indicatorLegend[1]}</span>
-              <span><i className="critical" />{indicatorLegend[2]}</span>
-            </div>
-            {indicator === "tide" ? <button type="button" className="v2-open-tide" onClick={() => { setTideOpen(true); setQueueOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setProgressOpen(false); setGoalsOpen(false); }}><Waves size={13} /> Abrir tábua completa</button> : null}
+          <div className="v2-priority-toolbar" aria-label="Controles de prioridade territorial">
+            <label className="v2-priority-picker">
+              <span>Priorizar bairros por</span>
+              <select aria-label="Priorizar bairros por" value={priorityStrategy} onChange={(event) => setPriorityStrategy(event.target.value as PriorityStrategy)} data-testid="v2-priority-strategy">
+                {Object.entries(PRIORITY_STRATEGIES).map(([id, strategy]) => <option key={id} value={id}>{strategy.label}</option>)}
+              </select>
+            </label>
+            <button type="button" className="v2-queue-trigger" onClick={() => { setQueueOpen(!queueOpen); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-expanded={queueOpen} aria-controls="v2-priority-queue"><ListFilter size={17} /><span>Fila de prioridade</span><b>{effectiveRanking.length}</b></button>
           </div>
-
-          <button type="button" className={`v2-queue-trigger ${queueOpen ? "is-open" : ""}`} onClick={() => { setQueueOpen(!queueOpen); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-expanded={queueOpen} aria-controls="v2-priority-queue"><ListFilter size={17} /><span>Fila de prioridade</span><b>{effectiveRanking.length}</b></button>
 
           <aside id="v2-priority-queue" className={`v2-priority-drawer ${queueOpen ? "is-open" : ""}`} aria-label="Onde agir primeiro" aria-hidden={!queueOpen}>
             <header><div><span>Triagem operacional</span><h2>Onde agir primeiro</h2></div><button type="button" onClick={() => setQueueOpen(false)} aria-label="Fechar fila de prioridade"><X size={17} /></button></header>
-            <label className="v2-priority-strategy"><span>Perspectiva de ordenação</span><select value={priorityStrategy} onChange={(event) => setPriorityStrategy(event.target.value as PriorityStrategy)} data-testid="v2-priority-strategy">{Object.entries(PRIORITY_STRATEGIES).map(([id, strategy]) => <option key={id} value={id}>{strategy.label}</option>)}</select><small>{priorityStrategyMeta.description}</small></label>
             <label className="v2-queue-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar no ranking" aria-label="Buscar bairro no ranking" data-testid="v2-ranking-search" /></label>
             <div className="v2-queue-list" role="list">
               {filteredRanking.map((item) => <button type="button" key={item.code} className={item.code === selected.code ? "active" : ""} onClick={() => selectNeighborhood(item.code, "ranking")} aria-pressed={item.code === selected.code} data-testid={`v2-ranking-item-${item.code}`}><b>{String(item.position).padStart(2, "0")}</b><span><strong>{item.name}</strong><small>{strategyValueLabel(item, priorityStrategy)}</small></span><em>{item.priorityScore}</em></button>)}

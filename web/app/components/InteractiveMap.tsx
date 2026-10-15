@@ -9,6 +9,7 @@ import type {
   StyleSpecification,
 } from "maplibre-gl";
 import type { Feature, FeatureCollection, MultiPolygon, Polygon, Position } from "geojson";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { CoverageBand } from "../../lib/neighborhood-context";
 
@@ -43,6 +44,7 @@ type ContextMapProps = {
   mode?: MapIndicatorMode;
   tideBand?: SignalBand;
   tideHeightMeters?: number | null;
+  overlay?: ReactNode;
 };
 
 const coverageColorExpression: ExpressionSpecification = [
@@ -141,7 +143,7 @@ function formatNumber(value: number, digits = 1) {
   }).format(value);
 }
 
-export default function InteractiveMap({ collection, selectedCode, theme, onSelect, mode = "sanitation", tideBand = "stable", tideHeightMeters = null }: ContextMapProps) {
+export default function InteractiveMap({ collection, selectedCode, theme, onSelect, mode = "sanitation", tideBand = "stable", tideHeightMeters = null, overlay }: ContextMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<MapLibrePopup | null>(null);
@@ -414,6 +416,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           }}><RefreshCw size={15} /> Tentar novamente</button>
         </div>
       )}
+      {overlay}
     </div>
   );
 }
