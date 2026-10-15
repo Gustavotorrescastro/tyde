@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Minus, Plus, RefreshCw, ScanLine } from "lucide-react";
+import { AlertTriangle, Check, Eye, EyeOff, Layers2, Minus, Plus, RefreshCw, ScanLine, Tags, X } from "lucide-react";
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -32,6 +32,7 @@ export type NeighborhoodProperties = {
 export type NeighborhoodCollection = FeatureCollection<Polygon | MultiPolygon, NeighborhoodProperties>;
 
 export type MapIndicatorMode = "priority" | "sanitation" | "rainfall" | "epidemiology" | "tide";
+export type MapLabelMode = "all" | "hover" | "none";
 type SignalBand = "critical" | "watch" | "stable";
 
 type ContextMapProps = {
@@ -148,15 +149,22 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   const selectedCodeRef = useRef(selectedCode);
   const onSelectRef = useRef(onSelect);
   const tideHeightMetersRef = useRef(tideHeightMeters);
+  const labelModeRef = useRef<MapLabelMode>("all");
+  const hoveredCodeRef = useRef<string | number | null>(null);
   const [ready, setReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [basemapWarning, setBasemapWarning] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [labelMode, setLabelMode] = useState<MapLabelMode>("all");
+  const [showBasemap, setShowBasemap] = useState(true);
+  const [showBoundaries, setShowBoundaries] = useState(true);
 
   useEffect(() => { collectionRef.current = collection; }, [collection]);
   useEffect(() => { selectedCodeRef.current = selectedCode; }, [selectedCode]);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
   useEffect(() => { tideHeightMetersRef.current = tideHeightMeters; }, [tideHeightMeters]);
+  useEffect(() => { labelModeRef.current = labelMode; }, [labelMode]);
 
   useEffect(() => {
     let disposed = false;
@@ -259,14 +267,14 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           paint: { "text-color": "#EAF8FF", "text-halo-color": "rgba(4,13,24,.96)", "text-halo-width": 1.4 },
         });
 
-        let hoveredId: string | number | null = null;
         map.on("mousemove", "neighborhood-context-fill", (event) => {
           const feature = event.features?.[0];
           const featureId = feature?.id ?? feature?.properties?.code;
-          if (hoveredId !== null && hoveredId !== featureId) map.setFeatureState({ source: "neighborhoods", id: hoveredId }, { hover: false });
+          if (hoveredCodeRef.current !== null && hoveredCodeRef.current !== featureId) map.setFeatureState({ source: "neighborhoods", id: hoveredCodeRef.current }, { hover: false });
           if (typeof featureId === "string" || typeof featureId === "number") {
-            hoveredId = featureId;
+            hoveredCodeRef.current = featureId;
             map.setFeatureState({ source: "neighborhoods", id: featureId }, { hover: true });
+            if (labelModeRef.current === "hover") map.setFilter("neighborhood-labels", ["==", ["to-string", ["get", "code"]], String(featureId)]);
           }
           map.getCanvas().style.cursor = "pointer";
           const properties = feature?.properties as NeighborhoodProperties | undefined;
@@ -280,8 +288,9 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           ].join("")).addTo(map);
         });
         map.on("mouseleave", "neighborhood-context-fill", () => {
-          if (hoveredId !== null) map.setFeatureState({ source: "neighborhoods", id: hoveredId }, { hover: false });
-          hoveredId = null;
+          if (hoveredCodeRef.current !== null) map.setFeatureState({ source: "neighborhoods", id: hoveredCodeRef.current }, { hover: false });
+          hoveredCodeRef.current = null;
+          if (labelModeRef.current === "hover") map.setFilter("neighborhood-labels", ["==", ["to-string", ["get", "code"]], "__hover_none__"]);
           map.getCanvas().style.cursor = "";
           popup.remove();
         });
@@ -348,6 +357,21 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     map.setPaintProperty("neighborhood-selected-fill", "fill-color", expression);
   }, [mode, ready, tideBand]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    map.setLayoutProperty("basemap", "visibility", showBasemap ? "visible" : "none");
+    for (const layerId of ["neighborhood-borders", "neighborhood-selected-line"]) {
+      map.setLayoutProperty(layerId, "visibility", showBoundaries ? "visible" : "none");
+    }
+    if (labelMode === "all") map.setFilter("neighborhood-labels", null);
+    if (labelMode === "none") map.setFilter("neighborhood-labels", ["==", ["to-string", ["get", "code"]], "__labels_hidden__"]);
+    if (labelMode === "hover") {
+      const hovered = hoveredCodeRef.current;
+      map.setFilter("neighborhood-labels", ["==", ["to-string", ["get", "code"]], hovered === null ? "__hover_none__" : String(hovered)]);
+    }
+  }, [labelMode, ready, showBasemap, showBoundaries]);
+
   function showOverview() {
     mapRef.current?.fitBounds(recifeBounds, { padding: 32, maxZoom: 12, duration: cameraDuration(500) });
   }
@@ -359,7 +383,23 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
         <button type="button" onClick={() => mapRef.current?.zoomIn({ duration: cameraDuration(260) })} aria-label="Aumentar zoom" title="Aumentar zoom" disabled={!ready}><Plus size={17} /></button>
         <button type="button" onClick={() => mapRef.current?.zoomOut({ duration: cameraDuration(260) })} aria-label="Diminuir zoom" title="Diminuir zoom" disabled={!ready}><Minus size={17} /></button>
         <button type="button" onClick={showOverview} aria-label="Ver todos os bairros" title="Ver todos os bairros" disabled={!ready}><ScanLine size={17} /></button>
+        <button type="button" className={viewMenuOpen ? "active" : ""} onClick={() => setViewMenuOpen((current) => !current)} aria-label="Configurar visibilidade do mapa" title="Visibilidade do mapa" aria-expanded={viewMenuOpen} aria-controls="map-visibility-menu"><Layers2 size={17} /></button>
       </div>
+      {viewMenuOpen ? <aside id="map-visibility-menu" className="map-view-popover" aria-label="Visibilidade do mapa" data-testid="map-visibility-menu">
+        <header><span><Eye size={15} /> Visibilidade</span><button type="button" onClick={() => setViewMenuOpen(false)} aria-label="Fechar opções de visibilidade"><X size={15} /></button></header>
+        <fieldset>
+          <legend>Nomes dos bairros</legend>
+          {([
+            { id: "all", label: "Sempre visíveis", detail: "Exibir todos conforme o zoom" },
+            { id: "hover", label: "Somente ao passar", detail: "Revelar o nome sob o cursor" },
+            { id: "none", label: "Ocultar nomes", detail: "Deixar apenas os territórios" },
+          ] as Array<{ id: MapLabelMode; label: string; detail: string }>).map((option) => <button type="button" key={option.id} className={labelMode === option.id ? "selected" : ""} onClick={() => setLabelMode(option.id)} aria-pressed={labelMode === option.id}><span>{option.id === "none" ? <EyeOff size={14} /> : <Tags size={14} />}</span><span><strong>{option.label}</strong><small>{option.detail}</small></span>{labelMode === option.id ? <Check size={14} /> : null}</button>)}
+        </fieldset>
+        <div className="map-view-toggles">
+          <button type="button" onClick={() => setShowBasemap((current) => !current)} aria-pressed={showBasemap}><span><strong>Mapa-base</strong><small>Ruas e referências urbanas</small></span><i className={showBasemap ? "on" : ""} /></button>
+          <button type="button" onClick={() => setShowBoundaries((current) => !current)} aria-pressed={showBoundaries}><span><strong>Limites territoriais</strong><small>Contorno dos bairros</small></span><i className={showBoundaries ? "on" : ""} /></button>
+        </div>
+      </aside> : null}
       {!ready && !mapError && <div className="map-loading" role="status">Carregando indicadores territoriais...</div>}
       {basemapWarning && ready && <div className="map-degraded" role="status"><AlertTriangle size={14} /> Mapa-base indisponível; a malha local continua ativa.</div>}
       {mapError && (

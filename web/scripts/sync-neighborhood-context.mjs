@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { unzipSync } from "fflate";
 
 const RECIFE_IBGE_CODE = "2611606";
@@ -12,6 +12,8 @@ const RECIFE_HEALTH_PACKAGE = "https://dados.recife.pe.gov.br/api/3/action/packa
 const DATASTORE_SEARCH = "https://dados.recife.pe.gov.br/api/3/action/datastore_search";
 const GEOGRAPHY_URL = new URL("../app/recife-neighborhoods.json", import.meta.url);
 const OUTPUT_URL = new URL("../app/neighborhood-context.json", import.meta.url);
+const HISTORY_DIR_URL = new URL("../app/data-history/", import.meta.url);
+const HISTORY_INDEX_URL = new URL("index.json", HISTORY_DIR_URL);
 
 const WATER_TOTAL_KEYS = range("V00111", "V00118");
 const SEWER_TOTAL_KEYS = range("V00309", "V00316");
@@ -435,5 +437,25 @@ invariant(neighborhoods.every((item) => item.rainfall.rainfall24hMm !== null), "
 invariant(neighborhoods.every((item) => item.epidemiology.totalRecords >= 0), "Every neighborhood must have epidemiology history");
 
 await writeFile(OUTPUT_URL, `${JSON.stringify(payload)}\n`, "utf8");
+await mkdir(HISTORY_DIR_URL, { recursive: true });
+const snapshotFile = `neighborhood-context-${payload.metadata.generatedAt.replace(/[:.]/g, "-")}.json`;
+await writeFile(new URL(snapshotFile, HISTORY_DIR_URL), `${JSON.stringify(payload)}\n`, "utf8");
+let historyIndex = { schemaVersion: "1.0.0", snapshots: [] };
+try {
+  historyIndex = JSON.parse(await readFile(HISTORY_INDEX_URL, "utf8"));
+} catch {
+  // The first synchronized cycle creates the archive index.
+}
+historyIndex.snapshots = [
+  {
+    generatedAt: payload.metadata.generatedAt,
+    methodologyVersion: payload.metadata.methodologyVersion,
+    neighborhoodCount: payload.metadata.neighborhoodCount,
+    file: snapshotFile,
+  },
+  ...historyIndex.snapshots.filter((item) => item.generatedAt !== payload.metadata.generatedAt),
+];
+await writeFile(HISTORY_INDEX_URL, `${JSON.stringify(historyIndex, null, 2)}\n`, "utf8");
 console.log(`Saved standardized context for ${neighborhoods.length} Recife neighborhoods to ${OUTPUT_URL.pathname}`);
+console.log(`Archived synchronized cycle in ${new URL(snapshotFile, HISTORY_DIR_URL).pathname}`);
 console.log(`APAC stations used: ${stations.length}; unmatched epidemiology labels: ${unmatchedEpidemiologyNames.size}`);

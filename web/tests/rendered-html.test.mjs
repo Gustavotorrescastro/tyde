@@ -64,8 +64,12 @@ test("renderiza a V2 operacional sem atribuição sintética de doença", async 
   assert.match(html, /Por que priorizar/i);
   assert.match(html, /Próximos passos orientativos/i);
   assert.match(html, /Atualizar todas as fontes/i);
+  assert.match(html, /Progressão/i);
+  assert.match(html, /Metas/i);
+  assert.match(html, /Perspectiva de ordenação/i);
+  assert.match(html, /Índice Tyde/i);
   assert.match(html, /Localizar território/i);
-  assert.match(html, /Triagem relativa e provisória/i);
+  assert.match(html, /Perspectiva relativa de planejamento/i);
   assert.match(html, /data-testid="tyde-v2"/i);
   assert.match(html, /data-testid="v2-version-switch"/i);
   assert.match(html, /data-testid="v2-indicator-tide"/i);
@@ -113,10 +117,14 @@ test("mantém a malha oficial completa e válida dos 94 bairros", async () => {
 });
 
 test("mantém mapa navegável e metodologia territorial explícita", async () => {
-  const [page, mapComponent, v2Component, communicationPanel, liveMonitor, neighborhoodCommand, tidePanel, globalStyles, packageJson, displayGeometry] = await Promise.all([
+  const [page, mapComponent, v2Component, progressPanel, goalsPanel, publicApi, syncScript, communicationPanel, liveMonitor, neighborhoodCommand, tidePanel, globalStyles, packageJson, displayGeometry] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/InteractiveMap.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/v2/TydeV2.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/v2/ProgressPanel.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/v2/GoalsPanel.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/public/neighborhoods/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../scripts/sync-neighborhood-context.mjs", import.meta.url), "utf8"),
     readFile(new URL("../app/components/v2/CommunicationPanel.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/v2/LiveMonitor.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/v2/NeighborhoodCommand.tsx", import.meta.url), "utf8"),
@@ -145,6 +153,13 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(communicationPanel, /localStorage/);
   assert.match(liveMonitor, /Monitor territorial ao vivo/);
   assert.match(v2Component, /Status atualizado em:/);
+  assert.match(v2Component, /PRIORITY_STRATEGIES/);
+  assert.match(v2Component, /api\/public\/neighborhoods/);
+  assert.match(progressPanel, /2021–2025/);
+  assert.match(progressPanel, /não preenche lacunas com valores simulados/i);
+  assert.match(goalsPanel, /tyde-v2-neighborhood-goals/);
+  assert.match(publicApi, /Somente dados agregados por bairro/);
+  assert.match(syncScript, /data-history/);
   assert.doesNotMatch(liveMonitor, />SISTEMA<|>FONTE<|>DADO</);
   assert.match(neighborhoodCommand, /Ctrl F/);
   assert.match(neighborhoodCommand, /onSelect\(firstMatch\.code\)/);
@@ -162,6 +177,9 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(mapComponent, /map-degraded/);
   assert.match(mapComponent, /colorExpressionFor/);
   assert.match(mapComponent, /mode === "tide"/);
+  assert.match(mapComponent, /MapLabelMode/);
+  assert.match(mapComponent, /Somente ao passar/);
+  assert.match(mapComponent, /setLayoutProperty\("basemap"/);
   assert.doesNotMatch(mapComponent, /light-basemap/);
   assert.match(mapComponent, /const recifeBounds/);
   assert.match(mapComponent, /const recifeMaxBounds/);

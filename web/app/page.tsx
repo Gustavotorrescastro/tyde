@@ -164,6 +164,7 @@ export default function NeighborhoodIndicatorsDashboard() {
           stationCoordinates: tideData.metadata.stationCoordinates,
         }}
         initialSelectedCode={defaultNeighborhood.code}
+        onOpenClassic={() => setAppVersion("v1")}
       />
     );
   }
