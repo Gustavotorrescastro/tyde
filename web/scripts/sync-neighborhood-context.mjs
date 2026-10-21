@@ -1,13 +1,12 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { unzipSync } from "fflate";
+import { fetchApacRainfall } from "../lib/apac-client.js";
+import { APAC_LAYER_URL, rainfallFromApac } from "../lib/live-rainfall.js";
 
 const RECIFE_IBGE_CODE = "2611606";
-const YEARS = [2021, 2022, 2023, 2024, 2025];
 const IBGE_BASE = "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/Agregados_por_Bairro_csv";
 const IBGE_BASIC_URL = `${IBGE_BASE}/Agregados_por_bairros_basico_BR_20260520.zip`;
 const IBGE_SANITATION_URL = `${IBGE_BASE}/Agregados_por_bairros_caracteristicas_domicilio2_BR_20250417.zip`;
-const APAC_LAYER_URL = "https://geoportal.apac.pe.gov.br/server/rest/services/met_monitoramento_chuvas_pe/MapServer/4";
-const APAC_QUERY_URL = `${APAC_LAYER_URL}/query?where=1%3D1&outFields=*&returnGeometry=true&f=geojson`;
 const RECIFE_HEALTH_PACKAGE = "https://dados.recife.pe.gov.br/api/3/action/package_show?id=casos-de-dengue-zika-e-chikungunya";
 const DATASTORE_SEARCH = "https://dados.recife.pe.gov.br/api/3/action/datastore_search";
 const GEOGRAPHY_URL = new URL("../app/recife-neighborhoods.json", import.meta.url);
@@ -128,66 +127,6 @@ function rowsForRecife(csv) {
     });
 }
 
-function featureCenter(feature) {
-  const bbox = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const polygon of feature.geometry.coordinates) {
-    for (const ring of polygon) {
-      for (const [longitude, latitude] of ring) {
-        bbox[0] = Math.min(bbox[0], longitude);
-        bbox[1] = Math.min(bbox[1], latitude);
-        bbox[2] = Math.max(bbox[2], longitude);
-        bbox[3] = Math.max(bbox[3], latitude);
-      }
-    }
-  }
-  return [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
-}
-
-function haversineKm([longitudeA, latitudeA], [longitudeB, latitudeB]) {
-  const radians = (degrees) => (degrees * Math.PI) / 180;
-  const earthRadiusKm = 6371;
-  const deltaLatitude = radians(latitudeB - latitudeA);
-  const deltaLongitude = radians(longitudeB - longitudeA);
-  const a = Math.sin(deltaLatitude / 2) ** 2
-    + Math.cos(radians(latitudeA)) * Math.cos(radians(latitudeB)) * Math.sin(deltaLongitude / 2) ** 2;
-  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function parseApacTimestamp(value) {
-  const match = String(value ?? "").match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/);
-  return match ? `${match[1]}T${match[2]}-03:00` : null;
-}
-
-function idwRainfall(center, stations) {
-  const nearest = stations
-    .map((station) => ({ ...station, distanceKm: haversineKm(center, station.coordinates) }))
-    .sort((left, right) => left.distanceKm - right.distanceKm)
-    .slice(0, 4);
-  invariant(nearest.length > 0, "No valid APAC station available for rainfall interpolation");
-  if (nearest[0].distanceKm < 0.15) {
-    return {
-      rainfall24hMm: nearest[0].rainfall24hMm,
-      nearestStation: nearest[0].name,
-      nearestDistanceKm: Number(nearest[0].distanceKm.toFixed(2)),
-      stationsUsed: [nearest[0].name],
-      oldestObservedAt: nearest[0].observedAt,
-      observedAt: nearest[0].observedAt,
-    };
-  }
-  const weighted = nearest.map((station) => ({ ...station, weight: 1 / Math.max(station.distanceKm, 0.1) ** 2 }));
-  const weightTotal = weighted.reduce((total, station) => total + station.weight, 0);
-  const rainfall = weighted.reduce((total, station) => total + station.rainfall24hMm * station.weight, 0) / weightTotal;
-  const observationTimes = nearest.map((station) => station.observedAt).sort();
-  return {
-    rainfall24hMm: Number(rainfall.toFixed(1)),
-    nearestStation: nearest[0].name,
-    nearestDistanceKm: Number(nearest[0].distanceKm.toFixed(2)),
-    stationsUsed: nearest.map((station) => station.name),
-    oldestObservedAt: observationTimes[0],
-    observedAt: observationTimes.at(-1),
-  };
-}
-
 function diseaseForResource(name) {
   if (/dengue/i.test(name)) return "dengue";
   if (/chikungunya/i.test(name)) return "chikungunya";
@@ -200,7 +139,7 @@ function normalizeAgravoCode(value) {
 }
 
 function yearForResource(name) {
-  const match = name.match(/\b(202[1-5])\b/);
+  const match = name.match(/\b(20\d{2})\b/);
   return match ? Number(match[1]) : null;
 }
 
@@ -293,25 +232,23 @@ const missingIbge = [...officialNames.keys()].filter((name) => !sanitationByName
 invariant(missingIbge.length === 0, `IBGE data missing for Recife neighborhoods: ${missingIbge.join(", ")}`);
 
 console.log("APAC: downloading Recife rain gauges...");
-const apac = await fetchJson(APAC_QUERY_URL);
-const now = Date.now();
-const stations = apac.features
-  .filter((feature) => feature.properties?.cod_municipio === RECIFE_IBGE_CODE)
-  .map((feature) => ({
-    name: String(feature.properties.nome),
-    coordinates: feature.geometry.coordinates,
-    rainfall24hMm: number(feature.properties.horas_24),
-    observedAt: parseApacTimestamp(feature.properties.ultima_leitura_data_hora),
-  }))
-  .filter((station) => station.rainfall24hMm >= 0 && station.observedAt && now - Date.parse(station.observedAt) <= 48 * 60 * 60 * 1_000);
-invariant(stations.length >= 3, `Only ${stations.length} recent APAC/CEMADEN stations available in Recife`);
+const apac = await fetchApacRainfall(45_000);
+const { rainfalls, stationCount } = rainfallFromApac(apac, geography);
 
 console.log("Dados Recife: aggregating neighborhood epidemiological history without downloading personal fields...");
 const healthPackage = await fetchJson(RECIFE_HEALTH_PACKAGE);
-const resources = healthPackage.result.resources
+const publishedResources = healthPackage.result.resources
   .map((resource) => ({ ...resource, disease: diseaseForResource(resource.name), year: yearForResource(resource.name) }))
-  .filter((resource) => resource.datastore_active && resource.disease && YEARS.includes(resource.year));
-invariant(resources.length === 15, `Expected 15 epidemiology resources (3 diseases x 5 years), found ${resources.length}`);
+  .filter((resource) => resource.datastore_active && resource.disease && resource.year >= 2021);
+const publishedPairs = new Set(publishedResources.map((resource) => `${resource.year}:${resource.disease}`));
+const YEARS = [];
+for (let year = 2021; year <= new Date().getUTCFullYear(); year += 1) {
+  if (!["dengue", "chikungunya", "zika"].every((disease) => publishedPairs.has(`${year}:${disease}`))) break;
+  YEARS.push(year);
+}
+invariant(YEARS.length >= 5, `Only ${YEARS.length} complete epidemiology years available since 2021`);
+const resources = publishedResources.filter((resource) => YEARS.includes(resource.year));
+invariant(resources.length === YEARS.length * 3, `Expected one resource per disease/year, found ${resources.length}`);
 const resourceAggregates = await mapConcurrent(resources, 3, aggregateResource);
 const epidemiologyAvailability = Object.fromEntries(YEARS.map((year) => [year, {
   dengue: false,
@@ -351,7 +288,7 @@ const neighborhoods = geography.features.map((feature) => {
   const annualAverageRecordsPer100k = population > 0
     ? Number(((totalRecords / YEARS.length / population) * 100_000).toFixed(1))
     : null;
-  const rainfall = idwRainfall(featureCenter(feature), stations);
+  const rainfall = rainfalls[feature.properties.code];
   return {
     code: feature.properties.code,
     name: feature.properties.name,
@@ -362,12 +299,7 @@ const neighborhoods = geography.features.map((feature) => {
       referenceYear: 2022,
       granularity: "NEIGHBORHOOD",
     },
-    rainfall: {
-      ...rainfall,
-      status: "SNAPSHOT",
-      granularity: "NEIGHBORHOOD_INTERPOLATION",
-      method: "IDW p=2 das quatro estações válidas mais próximas",
-    },
+    rainfall,
     epidemiology: {
       totalRecords,
       totals,
@@ -399,7 +331,7 @@ const payload = {
         name: "APAC/SIRH - Monitoramento das Chuvas em PE, acumulado 24 h",
         url: APAC_LAYER_URL,
         granularity: "STATION_TO_NEIGHBORHOOD_IDW",
-        stationCount: stations.length,
+        stationCount,
       },
       epidemiology: {
         name: "Prefeitura do Recife - Casos de Dengue, Zika e Chikungunya",
@@ -446,6 +378,7 @@ try {
 } catch {
   // The first synchronized cycle creates the archive index.
 }
+const previousSnapshots = historyIndex.snapshots;
 historyIndex.snapshots = [
   {
     generatedAt: payload.metadata.generatedAt,
@@ -454,8 +387,14 @@ historyIndex.snapshots = [
     file: snapshotFile,
   },
   ...historyIndex.snapshots.filter((item) => item.generatedAt !== payload.metadata.generatedAt),
-];
+].slice(0, 30);
+const retainedFiles = new Set(historyIndex.snapshots.map((item) => item.file));
+for (const old of previousSnapshots) {
+  if (!retainedFiles.has(old.file) && /^neighborhood-context-[\dTZ-]+\.json$/.test(old.file)) {
+    await unlink(new URL(old.file, HISTORY_DIR_URL)).catch(() => undefined);
+  }
+}
 await writeFile(HISTORY_INDEX_URL, `${JSON.stringify(historyIndex, null, 2)}\n`, "utf8");
 console.log(`Saved standardized context for ${neighborhoods.length} Recife neighborhoods to ${OUTPUT_URL.pathname}`);
 console.log(`Archived synchronized cycle in ${new URL(snapshotFile, HISTORY_DIR_URL).pathname}`);
-console.log(`APAC stations used: ${stations.length}; unmatched epidemiology labels: ${unmatchedEpidemiologyNames.size}`);
+console.log(`APAC stations used: ${stationCount}; unmatched epidemiology labels: ${unmatchedEpidemiologyNames.size}`);

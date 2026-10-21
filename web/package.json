@@ -10,8 +10,8 @@
     "dev": "vinext dev",
     "build": "vinext build",
     "vercel-build": "next build",
-    "start": "vinext start",
-    "test": "npm run build && node --test tests/rendered-html.test.mjs tests/neighborhood-context.test.mjs tests/priority-ranking.test.mjs tests/priority-strategies.test.mjs",
+    "start": "npm run vercel-build && next start",
+    "test": "npm run build && node --test tests/rendered-html.test.mjs tests/neighborhood-context.test.mjs tests/live-rainfall.test.mjs tests/priority-ranking.test.mjs tests/priority-strategies.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "data:territory": "node scripts/sync-recife-neighborhoods.mjs",
@@ -25,7 +25,8 @@
     "maplibre-gl": "^5.24.0",
     "next": "16.2.6",
     "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react-dom": "19.2.6",
+    "undici": "^7.30.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.37.1",

@@ -1,3 +1,8 @@
+import { fetchApacUrl } from "../../../../lib/apac-client.js";
+import { getLiveRainfall } from "../../../../lib/server/live-rainfall";
+
+export const runtime = "nodejs";
+
 const SOURCES = [
   {
     id: "sanitation",
@@ -30,11 +35,21 @@ const SOURCES = [
 ] as const;
 
 async function checkSource(source: (typeof SOURCES)[number]) {
+  if (source.id === "rainfall") {
+    try {
+      await getLiveRainfall(true);
+      return { id: source.id, available: true, status: 200 };
+    } catch (error) {
+      console.warn("[sources/refresh] rainfall", error);
+      return { id: source.id, available: false, status: null };
+    }
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 7_000);
+  const sourceFetch = source.url.startsWith("https://geoportal.apac.pe.gov.br/") ? fetchApacUrl : fetch;
 
   try {
-    let response = await fetch(source.url, {
+    let response = await sourceFetch(source.url, {
       method: "HEAD",
       cache: "no-store",
       headers: { "User-Agent": "Tyde source health check" },
@@ -42,7 +57,7 @@ async function checkSource(source: (typeof SOURCES)[number]) {
     });
 
     if (response.status === 405 || response.status === 501) {
-      response = await fetch(source.url, {
+      response = await sourceFetch(source.url, {
         method: "GET",
         cache: "no-store",
         headers: { Range: "bytes=0-0", "User-Agent": "Tyde source health check" },

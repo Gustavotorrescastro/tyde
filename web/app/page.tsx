@@ -19,7 +19,7 @@ import {
   Sun,
   Waves,
 } from "lucide-react";
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useMemo, useState } from "react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useState } from "react";
 import InteractiveMap, { type NeighborhoodCollection } from "./components/InteractiveMap";
 import { PriorityRanking } from "./components/PriorityRanking";
 import { TydeV2 } from "./components/v2/TydeV2";
@@ -40,14 +40,11 @@ type Theme = "dark" | "light";
 type RightPanelView = "ranking" | "details";
 type AppVersion = "v1" | "v2";
 
-const contextData = NeighborhoodContextJson as unknown as NeighborhoodContextDataset;
+const initialContextData = NeighborhoodContextJson as unknown as NeighborhoodContextDataset;
 const tideData = Tide2026Json as unknown as TideDataset;
 const geography = RecifeGeometry as unknown as NeighborhoodCollection;
-const tideSnapshot = tideAt(contextData.metadata.generatedAt, tideData.events);
-const defaultNeighborhood = contextData.neighborhoods.find((item) => item.name === "Boa Viagem")
-  ?? contextData.neighborhoods[0];
-const priorityRanking = buildPriorityRanking(contextData.neighborhoods);
-const priorityByCode = new Map(priorityRanking.map((item) => [item.code, item]));
+const defaultNeighborhood = initialContextData.neighborhoods.find((item) => item.name === "Boa Viagem")
+  ?? initialContextData.neighborhoods[0];
 
 const coverageMeta: Record<CoverageBand, { label: string; range: string; color: string }> = {
   high: { label: "Cobertura alta", range: "≥ 90%", color: "#05953f" },
@@ -81,6 +78,7 @@ function tideTrendLabel(trend: "rising" | "falling" | "turning" | undefined) {
 }
 
 export default function NeighborhoodIndicatorsDashboard() {
+  const [contextData, setContextData] = useState(initialContextData);
   const [appVersion, setAppVersion] = useState<AppVersion>("v2");
   const [selectedCode, setSelectedCode] = useState(defaultNeighborhood.code);
   const [theme, setTheme] = useState<Theme>("dark");
@@ -89,14 +87,57 @@ export default function NeighborhoodIndicatorsDashboard() {
   const [rightPanelView, setRightPanelView] = useState<RightPanelView>("ranking");
   const [leftWidth, setLeftWidth] = useState(286);
   const [rightWidth, setRightWidth] = useState(382);
+  const priorityRanking = useMemo(() => buildPriorityRanking(contextData.neighborhoods), [contextData]);
+  const priorityByCode = useMemo(() => new Map(priorityRanking.map((item) => [item.code, item])), [priorityRanking]);
+  const tideSnapshot = tideAt(new Date().toISOString(), tideData.events);
+
+  const refreshData = useCallback(async (force = false) => {
+    try {
+      const response = await fetch(`/api/live/rainfall${force ? "?refresh=1" : ""}`, { cache: "no-store" });
+      if (!response.ok) return false;
+      const live = await response.json() as {
+        stationCount: number;
+        rainfalls: Record<string, NeighborhoodContextDataset["neighborhoods"][number]["rainfall"]>;
+      };
+      if (!live.rainfalls || initialContextData.neighborhoods.some((item) => !live.rainfalls[item.code])) return false;
+      setContextData((current) => ({
+        ...current,
+        metadata: {
+          ...current.metadata,
+          sources: { ...current.metadata.sources, rainfall: { ...current.metadata.sources.rainfall, stationCount: live.stationCount } },
+        },
+        neighborhoods: current.neighborhoods.map((item) => {
+          const rainfall = live.rainfalls[item.code];
+          return Date.parse(rainfall.observedAt) >= Date.parse(item.rainfall.observedAt)
+            ? { ...item, rainfall }
+            : item;
+        }),
+      }));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    const initialUpdate = window.setTimeout(() => { void refreshData(); }, 0);
+    const interval = window.setInterval(() => { void refreshData(); }, 5 * 60_000);
+    const onVisibilityChange = () => { if (document.visibilityState === "visible") void refreshData(); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearTimeout(initialUpdate);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [refreshData]);
 
   const neighborhoodOptions = useMemo(
     () => [...contextData.neighborhoods].sort((left, right) => left.name.localeCompare(right.name, "pt-BR")),
-    [],
+    [contextData],
   );
   const neighborhoodByCode = useMemo(
     () => new Map(contextData.neighborhoods.map((item) => [item.code, item])),
-    [],
+    [contextData],
   );
   const selected = neighborhoodByCode.get(selectedCode) ?? defaultNeighborhood;
   const selectedPriority = priorityByCode.get(selected.code) ?? priorityRanking[0];
@@ -119,7 +160,7 @@ export default function NeighborhoodIndicatorsDashboard() {
         },
       };
     }),
-  }) as NeighborhoodCollection, [neighborhoodByCode]);
+  }) as NeighborhoodCollection, [neighborhoodByCode, tideSnapshot?.heightMeters]);
 
   function toggleTheme() {
     setTheme((currentTheme) => currentTheme === "dark" ? "light" : "dark");
@@ -164,7 +205,7 @@ export default function NeighborhoodIndicatorsDashboard() {
           stationCoordinates: tideData.metadata.stationCoordinates,
         }}
         initialSelectedCode={defaultNeighborhood.code}
-        onOpenClassic={() => setAppVersion("v1")}
+        onRefreshData={() => refreshData(true)}
       />
     );
   }
@@ -220,7 +261,7 @@ export default function NeighborhoodIndicatorsDashboard() {
                   <li><span>Índice de saneamento básico</span><b>Bairro · IBGE 2022</b></li>
                   <li><span>Índice pluviométrico</span><b>APAC · interpolado</b></li>
                   <li><span>Altura da maré</span><b>Porto do Recife · CHM</b></li>
-                  <li><span>Histórico epidemiológico</span><b>Bairro · 2021–2025</b></li>
+                  <li><span>Histórico epidemiológico</span><b>Bairro · {period}</b></li>
                 </ul>
               </section>
 

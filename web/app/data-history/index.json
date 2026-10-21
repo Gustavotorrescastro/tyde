@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0.0",
+  "snapshots": [
+    {
+      "generatedAt": "2026-10-21T18:12:08.880Z",
+      "methodologyVersion": "1.1.0",
+      "neighborhoodCount": 94,
+      "file": "neighborhood-context-2026-10-21T18-12-08-880Z.json"
+    }
+  ]
+}

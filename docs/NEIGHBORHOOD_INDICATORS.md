@@ -22,13 +22,14 @@ Os três componentes também permanecem visíveis na ficha para que o número co
 
 Fonte: APAC/SIRH, camada “Chuva acumulada — 24 h”.
 
-A sincronização mantém estações de Recife com leitura válida e idade máxima de 48 horas. Para o centro geométrico de cada bairro:
+A sincronização e a rota ao vivo mantêm estações de Recife com leitura válida e idade máxima de duas horas. A rota consulta a APAC ao abrir o painel e a cada cinco minutos, com cache de cinco minutos no servidor. Para o centro geométrico de cada bairro:
 
 - se houver estação a menos de 150 metros, usa a leitura direta;
 - nos demais casos, calcula IDW com potência 2 sobre as quatro estações mais próximas;
 - registra estação mais próxima, distância, horários mais antigo e mais recente e lista de estações utilizadas.
 
 O resultado é mostrado em milímetros acumulados nas últimas 24 horas e é rotulado como interpolação, não como medição instalada no bairro.
+Se a APAC falhar ou publicar menos de três estações recentes, o painel mantém o último snapshot e sinaliza sua idade; a API pública identifica o fallback em `metadata.rainfallStatus`.
 
 ## 3. Altura da maré
 
@@ -76,3 +77,4 @@ npm --prefix web test
 ```
 
 O sincronizador interrompe a geração quando encontra cobertura territorial incompleta, população inválida, menos de três estações pluviométricas recentes ou ausência dos campos necessários nos recursos epidemiológicos.
+A rotina em `.github/workflows/sync-neighborhood-data.yml` executa o sincronizador diariamente e publica um novo ciclo somente após os testes passarem. Ela precisa estar habilitada no repositório para que as fontes de publicação periódica sejam renovadas no deploy.

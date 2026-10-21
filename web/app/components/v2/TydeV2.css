@@ -165,12 +165,9 @@
 .v2-data-health.fresh { border-color: color-mix(in srgb, var(--v2-accent) 35%, var(--v2-line)); color: var(--v2-accent); background: var(--v2-accent-soft); }
 
 .v2-command-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.v2-square-button,
-.v2-classic-button { height: 42px; border: 1px solid var(--v2-line-strong); border-radius: 6px; color: var(--v2-ink); background: transparent; }
+.v2-square-button { height: 42px; border: 1px solid var(--v2-line-strong); border-radius: 6px; color: var(--v2-ink); background: transparent; }
 .v2-square-button { width: 42px; display: grid; place-items: center; }
-.v2-classic-button { padding: 0 11px; display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 800; white-space: nowrap; }
-.v2-square-button:hover,
-.v2-classic-button:hover { border-color: var(--v2-accent); color: var(--v2-accent); background: var(--v2-accent-soft); }
+.v2-square-button:hover { border-color: var(--v2-accent); color: var(--v2-accent); background: var(--v2-accent-soft); }
 .v2-square-button .is-spinning,
 .v2-sheet-refresh .is-spinning { animation: v2-spin 850ms linear infinite; }
 
@@ -630,7 +627,6 @@
   .tyde-v2 { height: auto; min-height: 100vh; overflow: auto; }
   .v2-commandbar { height: auto; min-height: 72px; grid-template-columns: 130px minmax(210px, 1fr) 170px auto; }
   .v2-city-title { display: none; }
-  .v2-classic-button { width: 42px; padding: 0; justify-content: center; font-size: 0; }
   .v2-situation-room { height: auto; min-height: 0; grid-template-columns: 74px minmax(0, 1fr); grid-template-rows: 560px auto; }
   .v2-decision-dock { grid-template-columns: 220px minmax(0, 1fr); }
   .v2-next-actions { grid-column: 1 / -1; min-height: 112px; border-top: 1px solid var(--v2-line); }

@@ -31,6 +31,7 @@ export function ProgressPanel({ selected, priority, generatedAt, storedCycles, o
   const latest = yearly.at(-1)?.total ?? 0;
   const delta = latest - first;
   const DeltaIcon = delta < 0 ? ArrowDownRight : delta > 0 ? ArrowUpRight : ArrowRight;
+  const period = `${selected.epidemiology.period.startYear}–${selected.epidemiology.period.endYear}`;
 
   return (
     <aside className="v2-progress-panel" aria-label={`Progressão de ${selected.name}`} data-testid="v2-progress-panel">
@@ -43,14 +44,14 @@ export function ProgressPanel({ selected, priority, generatedAt, storedCycles, o
       </header>
 
       <div className="v2-progress-summary">
-        <div><small>Série disponível</small><strong>2021–2025</strong><span>histórico epidemiológico</span></div>
+        <div><small>Série disponível</small><strong>{period}</strong><span>histórico epidemiológico</span></div>
         <div><small>Variação no período</small><strong className={delta <= 0 ? "is-positive" : "is-negative"}><DeltaIcon size={17} /> {delta > 0 ? "+" : ""}{formatNumber(delta)}</strong><span>registros anuais</span></div>
         <div><small>Posição atual</small><strong>#{priority?.position ?? "—"}</strong><span>na perspectiva escolhida</span></div>
       </div>
 
       <section className="v2-history-section">
         <div className="v2-section-heading"><span><Activity size={15} /> Registros por ano</span><small>Dengue, zika e chikungunya agregadas</small></div>
-        <div className="v2-history-chart" role="img" aria-label={`Registros epidemiológicos anuais de ${selected.name}, de 2021 a 2025`}>
+        <div className="v2-history-chart" role="img" aria-label={`Registros epidemiológicos anuais de ${selected.name}, de ${selected.epidemiology.period.startYear} a ${selected.epidemiology.period.endYear}`}>
           {yearly.map((item) => {
             const zikaMissing = item.available?.zika === false;
             return <div className="v2-history-column" key={item.year}>

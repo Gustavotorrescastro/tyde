@@ -2,6 +2,9 @@ import NeighborhoodContextJson from "../../../neighborhood-context.json";
 import RecifeGeometry from "../../../recife-neighborhoods-map.json";
 import type { NeighborhoodContextDataset } from "../../../../lib/neighborhood-context";
 import { buildPriorityRanking } from "../../../../lib/priority-ranking.js";
+import { getLiveRainfall } from "../../../../lib/server/live-rainfall";
+
+export const runtime = "nodejs";
 
 const contextData = NeighborhoodContextJson as unknown as NeighborhoodContextDataset;
 const geography = RecifeGeometry as unknown as {
@@ -12,10 +15,18 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const requestedCode = url.searchParams.get("code")?.trim();
   const download = url.searchParams.get("download") === "1";
-  const priorityByCode = new Map(buildPriorityRanking(contextData.neighborhoods).map((item) => [item.code, item]));
+  const live = await getLiveRainfall().catch((error) => {
+    console.error("[public/neighborhoods] APAC update failed", error);
+    return null;
+  });
+  const neighborhoods = contextData.neighborhoods.map((item) => ({
+    ...item,
+    rainfall: live?.rainfalls[item.code] ?? item.rainfall,
+  }));
+  const priorityByCode = new Map(buildPriorityRanking(neighborhoods).map((item) => [item.code, item]));
   const territoryByCode = new Map(geography.features.map((item) => [item.properties.code, item.properties]));
 
-  const records = contextData.neighborhoods
+  const records = neighborhoods
     .filter((item) => !requestedCode || item.code === requestedCode)
     .map((item) => {
       const territory = territoryByCode.get(item.code);
@@ -48,6 +59,9 @@ export async function GET(request: Request) {
       publisher: "Tyde",
       apiVersion: "1.0.0",
       generatedAt: contextData.metadata.generatedAt,
+      rainfallCheckedAt: live?.checkedAt ?? null,
+      rainfallStatus: live ? "LIVE" : "FALLBACK_SNAPSHOT",
+      rainfallStationCount: live?.stationCount ?? contextData.metadata.sources.rainfall.stationCount,
       methodologyVersion: contextData.metadata.methodologyVersion,
       neighborhoodCount: records.length,
       historyPeriod: contextData.metadata.sources.epidemiology.period,
@@ -59,7 +73,7 @@ export async function GET(request: Request) {
   };
 
   const headers = new Headers({
-    "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+    "Cache-Control": live ? "public, max-age=0, s-maxage=300" : "no-store",
     "Content-Type": "application/json; charset=utf-8",
     "X-Tyde-Methodology-Version": contextData.metadata.methodologyVersion,
   });

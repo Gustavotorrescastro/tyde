@@ -2,7 +2,7 @@
 
 Workspace territorial para apoiar a priorização preventiva nos 94 bairros do Recife. O produto organiza saneamento, chuva, maré e histórico epidemiológico, declara a escala e a idade de cada dado e transforma o conjunto em uma fila operacional provisória.
 
-O repositório mantém duas experiências selecionáveis: a V1 clássica e a V2 operacional. A V2 é a tela inicial e enfatiza rastreabilidade, qualidade dos dados, justificativa do ranking e próximos passos orientativos.
+O repositório mantém a V1 clássica e a V2 operacional. A V2 é a tela inicial e enfatiza rastreabilidade, qualidade dos dados, justificativa do ranking e próximos passos orientativos.
 
 ## Comandos
 
@@ -10,16 +10,16 @@ O repositório mantém duas experiências selecionáveis: a V1 clássica e a V2 
 npm install
 npm run data:territory
 npm run data:sync
-npm run dev
+npm start
 npm run lint
 npm test
 ```
 
-`data:territory` baixa, normaliza e valida a malha oficial dos bairros. `data:sync` atualiza essa malha. A fotografia epidemiológica continua disponível separadamente em `data:epidemiology` para integrações futuras.
+`npm start` gera a versão Next.js e abre a prévia local em `http://localhost:3000`. Esse comando serve os arquivos CSS e JavaScript corretamente no Windows. `data:territory` baixa, normaliza e valida a malha oficial dos bairros. `data:sync` atualiza essa malha. A fotografia epidemiológica continua disponível separadamente em `data:epidemiology` para integrações futuras.
 
 ## Experiência
 
-- botão para alternar entre a V1 e a V2 sem remover a experiência anterior;
+- V2 operacional como entrada principal;
 - mapa navegável com modos de prioridade, saneamento, chuva e histórico epidemiológico;
 - 94 bairros oficiais, agrupados nas RPAs 1 a 6;
 - fila de atenção baseada em déficit de saneamento, chuva acumulada e histórico epidemiológico;
@@ -34,7 +34,9 @@ npm test
 
 A malha armazenada em `app/recife-neighborhoods.json` é oficial e contém os 94 bairros, RPAs, microrregiões, áreas e o bbox do Recife.
 
-O ranking é uma **triagem relativa e provisória**, não um diagnóstico, previsão de doença ou alerta oficial. O snapshot de chuva armazenado no repositório é rotulado como tal e não deve ser interpretado como tempo real. A V2 mostra a data observada e preserva o último dado válido quando a origem não pode ser atualizada.
+O ranking é uma **triagem relativa e provisória**, não um diagnóstico, previsão de doença ou alerta oficial. A chuva é consultada diretamente na APAC ao abrir o painel e a cada cinco minutos. Somente estações com leitura de até duas horas são usadas; se a APAC falhar, a V2 preserva o último snapshot e mostra que ele envelheceu. A API pública indica `LIVE` ou `FALLBACK_SNAPSHOT` em `metadata.rainfallStatus`.
+
+O saneamento é do Censo 2022 e o histórico epidemiológico cobre os conjuntos publicados de 2021 a 2025. O workflow `sync-neighborhood-data.yml` consulta diariamente as fontes oficiais, valida os 94 bairros e publica um ciclo versionado. Ele deve estar habilitado no GitHub para que o deploy incorpore os novos ciclos. A maré é calculada para o horário atual a partir da tábua oficial de 2026.
 
 ## Integrações previstas
 

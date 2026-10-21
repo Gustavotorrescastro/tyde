@@ -59,9 +59,9 @@ export type TydeV2Props = {
   tideSnapshot: TideSnapshot | null;
   tideEvents: TideEvent[];
   tideSource: TideSourceDetails;
+  onRefreshData: () => Promise<boolean>;
   initialSelectedCode?: string;
   initialTheme?: TydeV2Theme;
-  onOpenClassic?: () => void;
 };
 
 const INDICATORS: Array<{ id: TydeV2Indicator; label: string; railLabel: string; icon: typeof Activity; description: string }> = [
@@ -88,9 +88,9 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value));
 }
 
-function isStale(value: string) {
-  const age = Date.now() - Date.parse(value);
-  return !Number.isFinite(age) || age > 86_400_000;
+function isStale(value: string, now: number) {
+  const age = now - Date.parse(value);
+  return !Number.isFinite(age) || age > 2 * 60 * 60_000;
 }
 
 function trendLabel(trend: TideSnapshot["trend"] | undefined) {
@@ -145,9 +145,9 @@ export function TydeV2({
   tideSnapshot,
   tideEvents,
   tideSource,
+  onRefreshData,
   initialSelectedCode,
   initialTheme = "light",
-  onOpenClassic,
 }: TydeV2Props) {
   const sortedNeighborhoods = useMemo(
     () => [...contextData.neighborhoods].sort((left, right) => left.name.localeCompare(right.name, "pt-BR")),
@@ -174,6 +174,7 @@ export function TydeV2({
   const [refreshStatus, setRefreshStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [sourceChecks, setSourceChecks] = useState<SourceRefreshResult[]>([]);
   const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
+  const [now, setNow] = useState<number | null>(null);
   const [monitorEvents, setMonitorEvents] = useState<MonitorEvent[]>(() => [
     ...priorityRanking.slice(0, 6).map((item) => ({
       id: `snapshot-${item.code}`,
@@ -182,6 +183,15 @@ export function TydeV2({
       message: `Status atualizado em: ${item.name}. Prioridade #${item.position}, índice ${item.priorityScore}/100.`,
     })),
   ]);
+
+  useEffect(() => {
+    const initialUpdate = window.setTimeout(() => setNow(Date.now()), 0);
+    const interval = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => {
+      window.clearTimeout(initialUpdate);
+      window.clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     function updateTide() {
@@ -236,7 +246,7 @@ export function TydeV2({
   const selected = byCode.get(selectedCode) ?? sortedNeighborhoods[0];
   const selectedPriority = selected ? priorityByCode.get(selected.code) : undefined;
   const selectedDefaultPriority = selected ? defaultPriorityByCode.get(selected.code) : undefined;
-  const rainfallStale = selected ? isStale(selected.rainfall.observedAt) : true;
+  const rainfallStale = selected && now !== null ? isStale(selected.rainfall.oldestObservedAt, now) : true;
   const indicatorMeta = INDICATORS.find((item) => item.id === indicator) ?? INDICATORS[0];
   const priorityStrategyMeta = PRIORITY_STRATEGIES[priorityStrategy];
   const indicatorDescription = indicator === "priority" ? priorityStrategyMeta.description : indicatorMeta.description;
@@ -305,7 +315,7 @@ export function TydeV2({
   const activeSources = [
     { id: "sanitation", label: "Saneamento", meta: "Bairro · Censo 2022 · em cache", url: contextData.metadata.sources.sanitation.url },
     { id: "rainfall", label: "Chuva", meta: "Estações → bairro · snapshot", url: contextData.metadata.sources.rainfall.url },
-    { id: "epidemiology", label: "Epidemiologia", meta: "Bairro · 2021–2025 · histórico", url: contextData.metadata.sources.epidemiology.url },
+    { id: "epidemiology", label: "Epidemiologia", meta: `Bairro · ${selected.epidemiology.period.startYear}–${selected.epidemiology.period.endYear} · histórico`, url: contextData.metadata.sources.epidemiology.url },
     { id: "tide", label: "Maré", meta: `${tideSource.station} · previsão anual`, url: tideSource.url },
   ];
   const plannedSources = [
@@ -318,11 +328,13 @@ export function TydeV2({
     if (refreshStatus === "loading") return;
     setRefreshStatus("loading");
     try {
-      const response = await fetch("/api/sources/refresh", {
+      const sourceRequest = fetch("/api/sources/refresh", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceIds }),
       });
+      const rainRequest = !sourceIds || sourceIds.includes("rainfall") ? onRefreshData() : Promise.resolve(true);
+      const [response, rainUpdated] = await Promise.all([sourceRequest, rainRequest]);
       if (!response.ok) throw new Error("source refresh failed");
       const payload = await response.json() as { checkedAt: string; sources: SourceRefreshResult[] };
       setSourceChecks((current) => {
@@ -331,6 +343,7 @@ export function TydeV2({
         return [...merged.values()];
       });
       setLastCheckedAt(payload.checkedAt);
+      if (!rainUpdated) throw new Error("APAC rainfall refresh failed");
       setRefreshStatus("success");
       window.setTimeout(() => setRefreshStatus("idle"), 5_000);
     } catch {
@@ -370,12 +383,11 @@ export function TydeV2({
         <NeighborhoodCommand items={neighborhoodCommands} selectedCode={selected.code} onSelect={(code) => selectNeighborhood(code, "busca")} />
         <button type="button" className={`v2-data-health ${rainfallStale ? "stale" : "fresh"}`} onClick={() => { setSourcesOpen(true); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-label="Abrir qualidade e fontes dos dados">
           {rainfallStale ? <FileClock size={16} /> : <CheckCircle2 size={16} />}
-          <span className="v2-health-copy"><strong>{rainfallStale ? "A chuva está desatualizada" : "Fontes atualizadas"}</strong><small>{formatDate(selected.rainfall.observedAt)}</small></span>
+          <span className="v2-health-copy"><strong>{rainfallStale ? "A chuva está desatualizada" : "Chuva atualizada"}</strong><small>{formatDate(selected.rainfall.observedAt)}</small></span>
           {rainfallStale ? <span className="sr-only">O último snapshot disponível não deve ser tratado como tempo real.</span> : null}
         </button>
         <div className="v2-command-actions">
-          {onOpenClassic ? <button type="button" className="v2-classic-button" onClick={onOpenClassic} data-testid="v2-version-switch"><Layers3 size={16} /> V1 clássica</button> : null}
-          <button type="button" className="v2-square-button" onClick={() => refreshSources()} disabled={refreshStatus === "loading"} aria-label="Atualizar todas as fontes" title="Atualizar todas as fontes" data-testid="v2-refresh-sources"><RefreshCw size={18} className={refreshStatus === "loading" ? "is-spinning" : ""} /></button>
+          <button type="button" className="v2-square-button" onClick={() => refreshSources()} disabled={refreshStatus === "loading"} aria-label="Atualizar chuva e testar fontes" title="Atualizar chuva e testar fontes" data-testid="v2-refresh-sources"><RefreshCw size={18} className={refreshStatus === "loading" ? "is-spinning" : ""} /></button>
           <button type="button" className="v2-square-button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Ativar tema ${theme === "light" ? "escuro" : "claro"}`} title={`Tema ${theme === "light" ? "escuro" : "claro"}`} data-testid="v2-theme-toggle">{theme === "light" ? <Moon size={18} /> : <Sun size={18} />}</button>
         </div>
       </header>
@@ -462,15 +474,15 @@ export function TydeV2({
         <button type="button" className="v2-provenance-backdrop" onClick={() => setSourcesOpen(false)} aria-label="Fechar fontes e limitações" />
         <aside className="v2-provenance-sheet" aria-label="Conexões, fontes, qualidade e limitações" data-testid="v2-sources-sheet">
           <header><div><span>Integrações</span><h2>Conexões de dados</h2></div><div className="v2-sheet-actions"><button type="button" className="v2-sheet-refresh" onClick={() => refreshSources()} disabled={refreshStatus === "loading"} aria-label="Atualizar todas as fontes"><RefreshCw size={16} className={refreshStatus === "loading" ? "is-spinning" : ""} /><span>Testar todas</span></button><button type="button" onClick={() => setSourcesOpen(false)} aria-label="Fechar fontes"><X size={18} /></button></div></header>
-          <div className="v2-deploy-note"><Database size={17} /><div><strong>Como funciona no deploy</strong><p>O Vercel entrega o último JSON versionado. Os botões abaixo testam a conexão pública no servidor; para incorporar novos valores, o pipeline ainda precisa executar <code>data:sync</code> e publicar um novo ciclo.</p></div></div>
+          <div className="v2-deploy-note"><Database size={17} /><div><strong>Atualização dos dados</strong><p>A chuva é consultada na APAC ao abrir o painel e a cada cinco minutos. Saneamento e histórico epidemiológico vêm das bases oficiais publicadas por período; o sincronizador confere a base diariamente.</p></div></div>
           <section className="v2-tyde-base" aria-label="Base pública Tyde">
             <span className="v2-source-title">Tyde como fonte</span>
-            <div className="v2-tyde-base-content"><span className="v2-tyde-base-icon"><Braces size={18} /></span><div><strong>Base territorial consolidada</strong><p>Os 94 bairros, seus indicadores agregados, origem e versão metodológica podem ser consumidos em JSON. Cada sincronização preserva um ciclo para comparação futura.</p><small>{storedCycles} {storedCycles === 1 ? "ciclo preservado" : "ciclos preservados"} neste navegador · histórico epidemiológico 2021–2025</small></div></div>
+            <div className="v2-tyde-base-content"><span className="v2-tyde-base-icon"><Braces size={18} /></span><div><strong>Base territorial consolidada</strong><p>Os 94 bairros, seus indicadores agregados, origem e versão metodológica podem ser consumidos em JSON. Cada sincronização preserva um ciclo para comparação futura.</p><small>{storedCycles} {storedCycles === 1 ? "ciclo preservado" : "ciclos preservados"} neste navegador · histórico epidemiológico {selected.epidemiology.period.startYear}–{selected.epidemiology.period.endYear}</small></div></div>
             <a className="v2-base-download" href="/api/public/neighborhoods?download=1" download><Download size={14} /> Baixar base atual</a>
             <a className="v2-base-endpoint" href="/api/public/neighborhoods" target="_blank" rel="noreferrer"><code>/api/public/neighborhoods</code><ExternalLink size={13} /></a>
             <p className="v2-base-privacy">Somente dados agregados por bairro. A Tyde mantém a atribuição das fontes originais e não publica registros pessoais.</p>
           </section>
-          <div className="v2-snapshot-warning"><FileClock size={18} /><div><strong>A chuva está desatualizada</strong><p>O último snapshot disponível não deve ser tratado como tempo real. Observação mais recente: {formatDate(selected.rainfall.observedAt)}.</p></div></div>
+          {rainfallStale ? <div className="v2-snapshot-warning"><FileClock size={18} /><div><strong>A chuva está desatualizada</strong><p>O último snapshot disponível não deve ser tratado como tempo real. Observação mais recente: {formatDate(selected.rainfall.observedAt)}.</p></div></div> : null}
           {lastCheckedAt ? <p className="v2-source-check-time">Disponibilidade verificada em {formatDate(lastCheckedAt)}. Os indicadores mantêm o último ciclo processado.</p> : null}
           <section><span className="v2-source-title">Conectores do ciclo atual</span>{activeSources.map((source) => { const check = sourceAvailability(source.id); return <div className="v2-source-row" key={source.label}><a href={source.url} target="_blank" rel="noreferrer"><span><strong>{source.label}</strong><small>{source.meta}</small></span><ExternalLink size={13} /></a><span className={`v2-source-state ${check ? (check.available ? "available" : "unavailable") : "unchecked"}`}><i />{check ? (check.available ? "Disponível" : "Sem resposta") : "Não verificada"}</span><button type="button" onClick={() => refreshSources([source.id])} disabled={refreshStatus === "loading"}><PlugZap size={13} /> Testar</button></div>; })}</section>
           <section><span className="v2-source-title">Conectores preparados</span>{plannedSources.map((source) => { const check = sourceAvailability(source.id); return <div className="v2-source-row" key={source.label}><a href={source.url} target="_blank" rel="noreferrer"><span><strong>{source.label}</strong><small>{source.meta}</small></span><ExternalLink size={13} /></a><span className={`v2-source-state ${check ? (check.available ? "available" : "unavailable") : "unchecked"}`}><i />{check ? (check.available ? "Disponível" : "Sem resposta") : "Não verificada"}</span><button type="button" onClick={() => refreshSources([source.id])} disabled={refreshStatus === "loading"}><PlugZap size={13} /> Testar</button></div>; })}</section>
@@ -480,8 +492,8 @@ export function TydeV2({
       </div> : null}
       <div className={`v2-refresh-feedback ${refreshStatus}`} role="status" aria-live="polite">
         <span>{refreshStatus === "loading" ? "Consultando as fontes oficiais…" : null}
-          {refreshStatus === "success" ? `${sourceChecks.filter((source) => source.available).length} de ${sourceChecks.length} fontes responderam. Dados exibidos permanecem no último ciclo processado.` : null}
-          {refreshStatus === "error" ? "Não foi possível consultar as fontes agora. Tente novamente." : null}</span>
+          {refreshStatus === "success" ? `${sourceChecks.filter((source) => source.available).length} de ${sourceChecks.length} fontes responderam. A chuva foi consultada na APAC.` : null}
+          {refreshStatus === "error" ? "Não foi possível obter a leitura atual da APAC. O último dado válido foi mantido." : null}</span>
         {refreshStatus !== "idle" ? <button type="button" onClick={() => setRefreshStatus("idle")} aria-label="Fechar aviso de atualização"><X size={15} /></button> : null}
       </div>
     </main>
