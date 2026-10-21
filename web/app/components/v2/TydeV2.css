@@ -555,6 +555,7 @@
 .v2-provenance-sheet header h2 { margin: 4px 0 0; font-size: 19px; letter-spacing: 0; }
 .v2-sheet-actions { display: flex; align-items: center; gap: 7px; }
 .v2-provenance-sheet .v2-sheet-refresh { width: auto; padding: 0 10px; display: inline-flex; gap: 7px; color: #fff; border-color: var(--v2-accent); background: var(--v2-accent); font-size: 10px; font-weight: 800; }
+.v2-provenance-sheet header .v2-sheet-refresh span { color: #fff; }
 .v2-deploy-note { margin: 16px 16px 8px; padding: 12px; display: flex; align-items: flex-start; gap: 9px; border: 1px solid color-mix(in srgb, var(--v2-accent) 28%, var(--v2-line)); color: var(--v2-accent); background: var(--v2-accent-soft); }
 .v2-deploy-note > svg { flex: 0 0 auto; }
 .v2-deploy-note strong { color: var(--v2-ink); font-size: 11px; }
@@ -592,7 +593,10 @@
 .v2-provenance-sheet a small { margin-top: 3px; color: var(--v2-muted); font-size: 10px; }
 .v2-source-state { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; color: var(--v2-muted); font-size: 9px; font-weight: 750; }
 .v2-source-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--v2-faint); }
-.v2-source-state.available i { background: #05953f; }
+.v2-source-state.recent i { background: #05953f; }
+.v2-source-state.checking i { background: var(--v2-accent); }
+.v2-source-state.reachable i { background: var(--v2-accent); }
+.v2-source-state.stale i { background: var(--v2-watch); }
 .v2-source-state.unavailable i { background: var(--v2-critical); }
 .v2-source-state svg { margin-left: 3px; }
 .v2-method-note { margin: 4px 16px 14px; padding: 12px; display: flex; align-items: flex-start; gap: 9px; border: 1px solid var(--v2-line); background: var(--v2-elevated); }

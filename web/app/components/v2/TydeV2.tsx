@@ -50,6 +50,8 @@ type SourceRefreshResult = {
   id: string;
   available: boolean;
   status: number | null;
+  state: "recent" | "reachable" | "stale" | "unavailable";
+  observedAt?: string;
 };
 
 export type TydeV2Props = {
@@ -86,6 +88,17 @@ function formatNumber(value: number, digits = 0) {
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value));
+}
+
+function sourceStateLabel(check: SourceRefreshResult | undefined, checking = false) {
+  if (!check) return checking ? "Verificando…" : "Não verificada";
+  if (check.state === "unavailable") return "Sem resposta";
+  if (check.state === "stale") return check.observedAt ? `Último registro: ${formatDate(check.observedAt)}` : "Dados antigos";
+  if (check.state === "recent") return check.id === "rainfall" ? "Leituras recentes" : `Leitura recente${check.observedAt ? ` · ${formatDate(check.observedAt)}` : ""}`;
+  if (check.id === "tide") return "PDF acessível";
+  if (check.id === "cemaden") return "Site acessível";
+  if (check.id === "epidemiology") return "Catálogo acessível";
+  return "Arquivo acessível";
 }
 
 function isStale(value: string, now: number) {
@@ -321,7 +334,7 @@ export function TydeV2({
   const plannedSources = [
     { id: "river-level", label: "APAC · nível dos rios", meta: "Condição hidrológica · integração mapeada", url: "https://geoportal.apac.pe.gov.br/server/rest/services/SIRH/mon_nivel_rios_pe/MapServer" },
     { id: "cemaden", label: "CEMADEN · estações", meta: "Chuva e hidrologia · integração mapeada", url: "https://mapainterativo.cemaden.gov.br/" },
-    { id: "civil-defense", label: "Defesa Civil do Recife", meta: "Solicitações do dia · atraso de até 15 min", url: "https://dados.recife.pe.gov.br/api/3/action/package_show?id=demandas-dos-cidadaos-e-servicos-dados-vivos-recife" },
+    { id: "civil-defense", label: "Defesa Civil do Recife", meta: "Solicitações · conferir data do último registro", url: "https://dados.recife.pe.gov.br/api/3/action/package_show?id=demandas-dos-cidadaos-e-servicos-dados-vivos-recife" },
   ];
 
   async function refreshSources(sourceIds?: string[]) {
@@ -352,9 +365,16 @@ export function TydeV2({
     }
   }
 
+  function openSources() {
+    setSourcesOpen(true);
+    void refreshSources();
+  }
+
   function sourceAvailability(id: string) {
     return sourceChecks.find((source) => source.id === id);
   }
+
+  const sourcesPending = refreshStatus === "loading" && sourceChecks.length === 0;
 
   const mapReadout = (
     <div className="v2-map-readout">
@@ -381,7 +401,7 @@ export function TydeV2({
           <h1>Decisão territorial</h1>
         </div>
         <NeighborhoodCommand items={neighborhoodCommands} selectedCode={selected.code} onSelect={(code) => selectNeighborhood(code, "busca")} />
-        <button type="button" className={`v2-data-health ${rainfallStale ? "stale" : "fresh"}`} onClick={() => { setSourcesOpen(true); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-label="Abrir qualidade e fontes dos dados">
+        <button type="button" className={`v2-data-health ${rainfallStale ? "stale" : "fresh"}`} onClick={() => { openSources(); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-label="Abrir qualidade e fontes dos dados">
           {rainfallStale ? <FileClock size={16} /> : <CheckCircle2 size={16} />}
           <span className="v2-health-copy"><strong>{rainfallStale ? "A chuva está desatualizada" : "Chuva atualizada"}</strong><small>{formatDate(selected.rainfall.observedAt)}</small></span>
           {rainfallStale ? <span className="sr-only">O último snapshot disponível não deve ser tratado como tempo real.</span> : null}
@@ -405,7 +425,7 @@ export function TydeV2({
             <button type="button" className={goalsOpen ? "active" : ""} onClick={() => { setGoalsOpen((current) => !current); setProgressOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={goalsOpen} title="Metas do bairro" data-testid="v2-goals-trigger"><Target size={18} /><span>Metas</span></button>
             <button type="button" className={`v2-rail-monitor ${monitorOpen ? "active" : ""}`} onClick={() => { setMonitorOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={monitorOpen} title="Monitor territorial"><SquareTerminal size={18} /><span>Monitor</span></button>
             <button type="button" className={`v2-rail-communication ${communicationOpen ? "active" : ""}`} onClick={() => { setCommunicationOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setMonitorOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={communicationOpen} title="Comunicação operacional"><RadioTower size={18} /><span>Comunicação</span></button>
-            <button type="button" className="v2-rail-source" onClick={() => { setSourcesOpen(true); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); }} aria-label="Abrir conexões, fontes e limitações" title="Conexões de dados"><Database size={18} /><span>Fontes</span></button>
+            <button type="button" className="v2-rail-source" onClick={() => { openSources(); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); }} aria-label="Abrir conexões, fontes e limitações" title="Conexões de dados"><Database size={18} /><span>Fontes</span></button>
           </div>
         </nav>
 
@@ -466,7 +486,7 @@ export function TydeV2({
             <div><small>Próximos passos orientativos</small><strong>{actions[0]?.title}</strong><p>{actions[0]?.body}</p></div>
             {actions.length > 1 ? <b>+{actions.length - 1}</b> : null}
           </div>
-          <button type="button" className="v2-context-button" onClick={() => { setSourcesOpen(true); setTideOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setProgressOpen(false); setGoalsOpen(false); }}><Layers3 size={16} /><span><strong>Contexto e qualidade</strong><small>{tideSource.station} · metodologia {contextData.metadata.methodologyVersion}</small></span><ArrowUpRight size={15} /></button>
+          <button type="button" className="v2-context-button" onClick={() => { openSources(); setTideOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setProgressOpen(false); setGoalsOpen(false); }}><Layers3 size={16} /><span><strong>Contexto e qualidade</strong><small>{tideSource.station} · metodologia {contextData.metadata.methodologyVersion}</small></span><ArrowUpRight size={15} /></button>
         </section>
       </div>
 
@@ -483,16 +503,16 @@ export function TydeV2({
             <p className="v2-base-privacy">Somente dados agregados por bairro. A Tyde mantém a atribuição das fontes originais e não publica registros pessoais.</p>
           </section>
           {rainfallStale ? <div className="v2-snapshot-warning"><FileClock size={18} /><div><strong>A chuva está desatualizada</strong><p>O último snapshot disponível não deve ser tratado como tempo real. Observação mais recente: {formatDate(selected.rainfall.observedAt)}.</p></div></div> : null}
-          {lastCheckedAt ? <p className="v2-source-check-time">Disponibilidade verificada em {formatDate(lastCheckedAt)}. Os indicadores mantêm o último ciclo processado.</p> : null}
-          <section><span className="v2-source-title">Conectores do ciclo atual</span>{activeSources.map((source) => { const check = sourceAvailability(source.id); return <div className="v2-source-row" key={source.label}><a href={source.url} target="_blank" rel="noreferrer"><span><strong>{source.label}</strong><small>{source.meta}</small></span><ExternalLink size={13} /></a><span className={`v2-source-state ${check ? (check.available ? "available" : "unavailable") : "unchecked"}`}><i />{check ? (check.available ? "Disponível" : "Sem resposta") : "Não verificada"}</span><button type="button" onClick={() => refreshSources([source.id])} disabled={refreshStatus === "loading"}><PlugZap size={13} /> Testar</button></div>; })}</section>
-          <section><span className="v2-source-title">Conectores preparados</span>{plannedSources.map((source) => { const check = sourceAvailability(source.id); return <div className="v2-source-row" key={source.label}><a href={source.url} target="_blank" rel="noreferrer"><span><strong>{source.label}</strong><small>{source.meta}</small></span><ExternalLink size={13} /></a><span className={`v2-source-state ${check ? (check.available ? "available" : "unavailable") : "unchecked"}`}><i />{check ? (check.available ? "Disponível" : "Sem resposta") : "Não verificada"}</span><button type="button" onClick={() => refreshSources([source.id])} disabled={refreshStatus === "loading"}><PlugZap size={13} /> Testar</button></div>; })}</section>
+          {lastCheckedAt ? <p className="v2-source-check-time">Fontes verificadas em {formatDate(lastCheckedAt)}. Acesso a um arquivo ou site não comprova dados recentes; os indicadores mantêm o último ciclo processado.</p> : null}
+          <section><span className="v2-source-title">Conectores do ciclo atual</span>{activeSources.map((source) => { const check = sourceAvailability(source.id); return <div className="v2-source-row" key={source.label}><a href={source.url} target="_blank" rel="noreferrer"><span><strong>{source.label}</strong><small>{source.meta}</small></span><ExternalLink size={13} /></a><span className={`v2-source-state ${check?.state ?? (sourcesPending ? "checking" : "unchecked")}`}><i />{sourceStateLabel(check, sourcesPending)}</span><button type="button" onClick={() => refreshSources([source.id])} disabled={refreshStatus === "loading"}><PlugZap size={13} /> Testar</button></div>; })}</section>
+          <section><span className="v2-source-title">Conectores preparados</span>{plannedSources.map((source) => { const check = sourceAvailability(source.id); return <div className="v2-source-row" key={source.label}><a href={source.url} target="_blank" rel="noreferrer"><span><strong>{source.label}</strong><small>{source.meta}</small></span><ExternalLink size={13} /></a><span className={`v2-source-state ${check?.state ?? (sourcesPending ? "checking" : "unchecked")}`}><i />{sourceStateLabel(check, sourcesPending)}</span><button type="button" onClick={() => refreshSources([source.id])} disabled={refreshStatus === "loading"}><PlugZap size={13} /> Testar</button></div>; })}</section>
           <div className="v2-method-note"><MapPinned size={16} /><p>O ranking atual usa 50% déficit de saneamento, 30% chuva em 24 h e 20% histórico epidemiológico. Maré é contexto municipal e não altera sozinha a ordem. A condição hidrológica entrará quando a integração da APAC for operacional.</p></div>
           <p className="v2-data-gap">Lacuna documentada: {selected.epidemiology.dataGaps[0] ?? "nenhuma nesta base"}</p>
         </aside>
       </div> : null}
       <div className={`v2-refresh-feedback ${refreshStatus}`} role="status" aria-live="polite">
         <span>{refreshStatus === "loading" ? "Consultando as fontes oficiais…" : null}
-          {refreshStatus === "success" ? `${sourceChecks.filter((source) => source.available).length} de ${sourceChecks.length} fontes responderam. A chuva foi consultada na APAC.` : null}
+          {refreshStatus === "success" ? "Verificação concluída. Confira a data e o estado de cada fonte." : null}
           {refreshStatus === "error" ? "Não foi possível obter a leitura atual da APAC. O último dado válido foi mantido." : null}</span>
         {refreshStatus !== "idle" ? <button type="button" onClick={() => setRefreshStatus("idle")} aria-label="Fechar aviso de atualização"><X size={15} /></button> : null}
       </div>

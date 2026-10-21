@@ -11,7 +11,7 @@
     "build": "vinext build",
     "vercel-build": "next build",
     "start": "npm run vercel-build && next start",
-    "test": "npm run build && node --test tests/rendered-html.test.mjs tests/neighborhood-context.test.mjs tests/live-rainfall.test.mjs tests/priority-ranking.test.mjs tests/priority-strategies.test.mjs",
+    "test": "npm run build && node --test tests/rendered-html.test.mjs tests/neighborhood-context.test.mjs tests/live-rainfall.test.mjs tests/priority-ranking.test.mjs tests/priority-strategies.test.mjs tests/source-health.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "data:territory": "node scripts/sync-recife-neighborhoods.mjs",
