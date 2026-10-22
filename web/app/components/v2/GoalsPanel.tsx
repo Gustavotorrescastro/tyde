@@ -89,7 +89,7 @@ export function GoalsPanel({ selected, priority, onSaved, onClose }: GoalsPanelP
         <button type="button" onClick={onClose} aria-label="Fechar metas"><X size={18} /></button>
       </header>
 
-      <div className="v2-goals-intro"><Flag size={16} /><p>Defina resultados verificáveis para o bairro. A chuva e a maré permanecem como contexto, não como metas de desempenho público.</p></div>
+      <div className="v2-goals-intro"><Flag size={16} /><p>Defina resultados verificáveis para o território. A chuva e a maré permanecem como contexto, não como metas de desempenho público.</p></div>
 
       <section className="v2-goal-list">
         <article>

@@ -1,15 +1,15 @@
-# Tyde — Indicadores dos Bairros do Recife
+# Tyde — Inteligência territorial do Recife
 
-Painel territorial que padroniza quatro indicadores para os 94 bairros oficiais do Recife:
+Painel territorial cuja V2 apresenta os oito Distritos Sanitários como visão principal e mantém os 94 bairros oficiais como visualização secundária. Quatro indicadores são apresentados:
 
 - índice de saneamento básico;
 - índice pluviométrico (chuva acumulada em 24 horas);
 - altura da maré de referência do Porto do Recife;
 - histórico epidemiológico agregado de 2021 a 2025.
 
-O mapa usa as cores exclusivamente para faixas de cobertura de saneamento. A aplicação não atribui doença, diagnóstico ou risco epidemiológico atual a um bairro.
+O mapa permite alternar entre prioridade, saneamento, chuva, histórico epidemiológico e maré. A aplicação não atribui doença, diagnóstico ou risco epidemiológico atual a um território.
 
-O painel lateral também oferece um ranking de prioridade operacional relativa, com fórmula e pesos visíveis, além da ficha detalhada do bairro. A maré municipal é mostrada como contexto e não altera a ordenação.
+O painel lateral também oferece um ranking de prioridade operacional relativa, com fórmula e pesos visíveis, além da ficha do território selecionado. A maré municipal é mostrada como contexto e não altera a ordenação. A hipótese, as variáveis e os pesos do ranking ainda aguardam validação com a Prefeitura.
 
 ## Fontes e escala
 
@@ -17,6 +17,7 @@ O painel lateral também oferece um ranking de prioridade operacional relativa, 
 - chuva: estações APAC/CEMADEN, interpoladas para cada bairro por IDW;
 - maré: tábua de maré 2026 do CHM para o Porto do Recife, referência única para toda a cidade;
 - epidemiologia: registros dos conjuntos de Dengue, Chikungunya e Zika do Portal de Dados Abertos do Recife, agregados apenas por bairro.
+- distritos: malha oficial e tabela de vinculação bairro–Distrito Sanitário do Portal de Dados Abertos do Recife; indicadores distritais derivados dos bairros vinculados.
 
 A metodologia, as variáveis usadas e as lacunas conhecidas estão em [docs/NEIGHBORHOOD_INDICATORS.md](docs/NEIGHBORHOOD_INDICATORS.md).
 
@@ -41,10 +42,11 @@ npm test
 
 ## Estrutura principal
 
-- `web/app/page.tsx`: seleção e ficha padronizada do bairro;
+- `web/app/page.tsx`: entrada da V2 por distrito e V1 clássica por bairro;
 - `web/app/components/InteractiveMap.tsx`: mapa, camadas e pop-up dos quatro indicadores;
 - `web/app/components/PriorityRanking.tsx`: ranking interativo e metodologia resumida;
 - `web/app/recife-neighborhoods.json`: GeoJSON dos 94 bairros;
+- `web/app/recife-districts.json`: GeoJSON dos oito Distritos Sanitários e seus bairros vinculados;
 - `web/app/neighborhood-context.json`: fotografia versionada dos indicadores por bairro;
 - `web/app/tide-2026.json`: eventos oficiais de maré extraídos da tábua do CHM;
 - `web/scripts/sync-neighborhood-context.mjs`: sincronização, validação e agregação das fontes;

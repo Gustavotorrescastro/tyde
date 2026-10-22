@@ -14,7 +14,7 @@ export const PRIORITY_STRATEGIES = Object.freeze({
   area: {
     label: "Extensão territorial",
     shortLabel: "Área",
-    description: "Bairros de maior área primeiro",
+    description: "Territórios de maior área primeiro",
   },
   density: {
     label: "Densidade populacional",
@@ -29,7 +29,7 @@ function finiteArea(areaByCode, code) {
 }
 
 /**
- * Reorders the same 94 territories under a declared planning perspective.
+ * Reorders the supplied territories under a declared planning perspective.
  * The default strategy preserves the operational Tyde ranking unchanged.
  *
  * @param {import("./priority-ranking.js").PriorityRankingEntry[]} defaultRanking

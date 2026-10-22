@@ -1,6 +1,6 @@
 # TYDE — Inteligência territorial para o Recife
 
-Workspace territorial para apoiar a priorização preventiva nos 94 bairros do Recife. O produto organiza saneamento, chuva, maré e histórico epidemiológico, declara a escala e a idade de cada dado e transforma o conjunto em uma fila operacional provisória.
+Workspace territorial para apoiar a priorização preventiva nos oito Distritos Sanitários do Recife, com visualização secundária dos 94 bairros. O produto organiza saneamento, chuva, maré e histórico epidemiológico, declara a escala e a idade de cada dado e transforma o conjunto em uma fila operacional provisória.
 
 O repositório mantém a V1 clássica e a V2 operacional. A V2 é a tela inicial e enfatiza rastreabilidade, qualidade dos dados, justificativa do ranking e próximos passos orientativos.
 
@@ -15,15 +15,15 @@ npm run lint
 npm test
 ```
 
-`npm start` gera a versão Next.js e abre a prévia local em `http://localhost:3000`. Esse comando serve os arquivos CSS e JavaScript corretamente no Windows. `data:territory` baixa, normaliza e valida a malha oficial dos bairros. `data:sync` atualiza essa malha. A fotografia epidemiológica continua disponível separadamente em `data:epidemiology` para integrações futuras.
+`npm start` gera a versão Next.js e abre a prévia local em `http://localhost:3000`. Esse comando serve os arquivos CSS e JavaScript corretamente no Windows. `data:territory` baixa e valida as malhas oficiais de bairros e distritos, além dos 94 vínculos bairro–distrito. `data:sync` atualiza as malhas e os indicadores por bairro. A fotografia epidemiológica continua disponível separadamente em `data:epidemiology` para integrações futuras.
 
 ## Experiência
 
 - V2 operacional como entrada principal;
 - mapa navegável com modos de prioridade, saneamento, chuva e histórico epidemiológico;
-- 94 bairros oficiais, agrupados nas RPAs 1 a 6;
+- oito Distritos Sanitários como visão inicial, com alternância e exploração dos 94 bairros oficiais;
 - fila de atenção baseada em déficit de saneamento, chuva acumulada e histórico epidemiológico;
-- explicação dos fatores do índice para o bairro selecionado;
+- explicação dos fatores do índice para o território selecionado;
 - indicação explícita de snapshot desatualizado, escala geográfica e limitações;
 - próximos passos orientativos, sem diagnóstico ou alerta oficial;
 - fallback do mapa com timeout, modo degradado e nova tentativa;
@@ -33,6 +33,10 @@ npm test
 ## Escala e estado dos dados
 
 A malha armazenada em `app/recife-neighborhoods.json` é oficial e contém os 94 bairros, RPAs, microrregiões, áreas e o bbox do Recife.
+
+As malhas `app/recife-districts.json` e `app/recife-districts-map.json` vêm do [GeoJSON oficial dos Distritos Sanitários](https://dados.recife.pe.gov.br/dataset/09ae25d3-7330-4fff-af57-9e9191a4c2f6/resource/8d43533d-100b-4de2-9b08-65703d910320). A [tabela oficial de vinculação](https://dados.recife.pe.gov.br/dataset/09ae25d3-7330-4fff-af57-9e9191a4c2f6/resource/d8d649d6-5bf7-44af-9686-436162766037) associa cada um dos 94 bairros a exatamente um distrito. O sincronizador resolve explicitamente os nomes “Sítio dos Pintos - São Brás” e “Cohab - Ibura de Cima” usados na malha de bairros.
+
+Os indicadores distritais são derivados dos bairros vinculados: população e registros epidemiológicos são somados; coberturas de saneamento são ponderadas pelo número de domicílios; a chuva interpolada nos bairros é ponderada por suas áreas; e a taxa epidemiológica é recalculada com a população distrital. A chuva distrital continua sendo estimativa espacial, não medição direta no distrito. A API `/api/public/districts` expõe esses dados e a metodologia, enquanto `/api/public/neighborhoods` preserva a escala original. A hipótese de priorização, os indicadores e os pesos ainda dependem de validação com a Prefeitura.
 
 O ranking é uma **triagem relativa e provisória**, não um diagnóstico, previsão de doença ou alerta oficial. A chuva é consultada diretamente na APAC ao abrir o painel e a cada cinco minutos. Somente estações com leitura de até duas horas são usadas; se a APAC falhar, a V2 preserva o último snapshot e mostra que ele envelheceu. A API pública indica `LIVE` ou `FALLBACK_SNAPSHOT` em `metadata.rainfallStatus`.
 

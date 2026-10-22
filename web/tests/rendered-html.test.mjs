@@ -47,10 +47,13 @@ test("renderiza a V2 operacional sem atribuição sintética de doença", async 
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
+  const visibleText = html.replace(/<!--.*?-->/g, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
   assert.match(html, /<title>[^<]*Recife[^<]*<\/title>/i);
   assert.match(html, /Prioridade de atenção/i);
-  assert.match(html, /bairros mapeados/i);
-  assert.match(html, /Boa Viagem/i);
+  assert.match(visibleText, /8 distritos sanitários mapeados/i);
+  assert.match(html, /Distrito Sanitário/i);
+  assert.match(html, /data-testid="v2-view-district"/i);
+  assert.match(html, /data-testid="v2-view-neighborhood"/i);
   assert.match(html, /Saneamento/i);
   assert.match(html, /Chuva em 24 h/i);
   assert.match(html, /Maré de referência/i);
@@ -64,10 +67,10 @@ test("renderiza a V2 operacional sem atribuição sintética de doença", async 
   assert.match(html, /Atualizar chuva e testar fontes/i);
   assert.match(html, /Progressão/i);
   assert.match(html, /Metas/i);
-  assert.match(html, /Priorizar bairros por/i);
+  assert.match(visibleText, /Priorizar distritos sanitários por/i);
   assert.match(html, /Índice Tyde/i);
   assert.match(html, /Localizar território/i);
-  assert.match(html, /Perspectiva relativa de planejamento/i);
+  assert.match(visibleText, /Triagem exploratória entre distritos sanitários/i);
   assert.match(html, /data-testid="tyde-v2"/i);
   assert.doesNotMatch(html, /V1 clássica|data-testid="v2-version-switch"/i);
   assert.match(html, /data-testid="v2-indicator-tide"/i);
@@ -152,7 +155,7 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(liveMonitor, /Monitor territorial ao vivo/);
   assert.match(v2Component, /Status atualizado em:/);
   assert.match(v2Component, /PRIORITY_STRATEGIES/);
-  assert.match(v2Component, /api\/public\/neighborhoods/);
+  assert.match(v2Component, /api\/public\/\$\{territoryView/);
   assert.match(progressPanel, /selected\.epidemiology\.period\.endYear/);
   assert.match(progressPanel, /não preenche lacunas com valores simulados/i);
   assert.match(goalsPanel, /tyde-v2-neighborhood-goals/);

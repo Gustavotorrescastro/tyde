@@ -12,7 +12,7 @@ export type NeighborhoodContext = {
     households: number;
     status: "CACHED";
     referenceYear: number;
-    granularity: "NEIGHBORHOOD";
+    granularity: "NEIGHBORHOOD" | "DISTRICT_AGGREGATION";
   };
   rainfall: {
     rainfall24hMm: number;
@@ -22,7 +22,7 @@ export type NeighborhoodContext = {
     oldestObservedAt: string;
     status: "SNAPSHOT";
     observedAt: string;
-    granularity: "NEIGHBORHOOD_INTERPOLATION";
+    granularity: "NEIGHBORHOOD_INTERPOLATION" | "DISTRICT_AGGREGATION";
     method: string;
   };
   epidemiology: {
@@ -33,7 +33,7 @@ export type NeighborhoodContext = {
     annualAverageRecordsPer100k: number;
     period: { startYear: number; endYear: number };
     status: "CACHED";
-    granularity: "NEIGHBORHOOD";
+    granularity: "NEIGHBORHOOD" | "DISTRICT_AGGREGATION";
     dataGaps: string[];
     note: string;
   };

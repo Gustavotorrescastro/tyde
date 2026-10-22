@@ -26,6 +26,7 @@ import { TydeV2 } from "./components/v2/TydeV2";
 import "./components/v2/TydeV2.css";
 import NeighborhoodContextJson from "./neighborhood-context.json";
 import RecifeGeometry from "./recife-neighborhoods-map.json";
+import DistrictGeometry from "./recife-districts-map.json";
 import Tide2026Json from "./tide-2026.json";
 import {
   coverageBandFor,
@@ -35,6 +36,7 @@ import {
   type TideDataset,
 } from "../lib/neighborhood-context";
 import { buildPriorityRanking } from "../lib/priority-ranking.js";
+import { aggregateDistricts, type DistrictDefinition } from "../lib/district-context";
 
 type Theme = "dark" | "light";
 type RightPanelView = "ranking" | "details";
@@ -43,6 +45,9 @@ type AppVersion = "v1" | "v2";
 const initialContextData = NeighborhoodContextJson as unknown as NeighborhoodContextDataset;
 const tideData = Tide2026Json as unknown as TideDataset;
 const geography = RecifeGeometry as unknown as NeighborhoodCollection;
+const districtGeography = DistrictGeometry as unknown as NeighborhoodCollection;
+const districtDefinitions = DistrictGeometry.features.map((item) => item.properties) as DistrictDefinition[];
+const areaByNeighborhood = new Map(geography.features.map((item) => [item.properties.code, item.properties.areaKm2]));
 const defaultNeighborhood = initialContextData.neighborhoods.find((item) => item.name === "Boa Viagem")
   ?? initialContextData.neighborhoods[0];
 
@@ -89,6 +94,8 @@ export default function NeighborhoodIndicatorsDashboard() {
   const [leftWidth, setLeftWidth] = useState(286);
   const [rightWidth, setRightWidth] = useState(382);
   const priorityRanking = useMemo(() => buildPriorityRanking(contextData.neighborhoods), [contextData]);
+  const districtContextData = useMemo(() => aggregateDistricts(contextData, districtDefinitions, areaByNeighborhood), [contextData]);
+  const districtPriorityRanking = useMemo(() => buildPriorityRanking(districtContextData.neighborhoods), [districtContextData]);
   const priorityByCode = useMemo(() => new Map(priorityRanking.map((item) => [item.code, item])), [priorityRanking]);
   const tideSnapshot = tideAt(new Date().toISOString(), tideData.events);
 
@@ -200,6 +207,9 @@ export default function NeighborhoodIndicatorsDashboard() {
         contextData={contextData}
         geography={geography}
         priorityRanking={priorityRanking}
+        districtContextData={districtContextData}
+        districtGeography={districtGeography}
+        districtPriorityRanking={districtPriorityRanking}
         tideSnapshot={tideSnapshot}
         tideEvents={tideData.events}
         tideSource={{

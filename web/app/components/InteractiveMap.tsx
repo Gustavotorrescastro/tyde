@@ -19,6 +19,7 @@ export type NeighborhoodProperties = {
   rpa: number;
   microregion: number;
   areaKm2: number;
+  neighborhoodCodes?: string[];
   sanitationIndex: number;
   rainfall24hMm: number;
   tideHeightMeters: number;
@@ -46,6 +47,7 @@ type ContextMapProps = {
   tideBand?: SignalBand;
   tideHeightMeters?: number | null;
   overlay?: ReactNode;
+  territoryPlural?: string;
 };
 
 const coverageColorExpression: ExpressionSpecification = [
@@ -144,7 +146,7 @@ function formatNumber(value: number, digits = 1) {
   }).format(value);
 }
 
-export default function InteractiveMap({ collection, selectedCode, theme, onSelect, onClearSelection, mode = "sanitation", tideBand = "stable", tideHeightMeters = null, overlay }: ContextMapProps) {
+export default function InteractiveMap({ collection, selectedCode, theme, onSelect, onClearSelection, mode = "sanitation", tideBand = "stable", tideHeightMeters = null, overlay, territoryPlural = "bairros" }: ContextMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<MapLibrePopup | null>(null);
@@ -398,18 +400,18 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   }
 
   return (
-    <div className="interactive-map" data-testid="neighborhood-context-map" aria-busy={!ready && !mapError} aria-label="Mapa dos indicadores padronizados dos bairros do Recife">
+    <div className="interactive-map" data-testid="neighborhood-context-map" aria-busy={!ready && !mapError} aria-label={`Mapa dos indicadores padronizados dos ${territoryPlural} do Recife`}>
       <div ref={containerRef} className="map-canvas" />
       <div className="map-controls" aria-label="Controles do mapa">
         <button type="button" onClick={() => mapRef.current?.zoomIn({ duration: cameraDuration(260) })} aria-label="Aumentar zoom" title="Aumentar zoom" disabled={!ready}><Plus size={17} /></button>
         <button type="button" onClick={() => mapRef.current?.zoomOut({ duration: cameraDuration(260) })} aria-label="Diminuir zoom" title="Diminuir zoom" disabled={!ready}><Minus size={17} /></button>
-        <button type="button" onClick={showOverview} aria-label="Ver todos os bairros" title="Ver todos os bairros" disabled={!ready}><ScanLine size={17} /></button>
+        <button type="button" onClick={showOverview} aria-label={`Ver todos os ${territoryPlural}`} title={`Ver todos os ${territoryPlural}`} disabled={!ready}><ScanLine size={17} /></button>
         <button type="button" className={viewMenuOpen ? "active" : ""} onClick={() => setViewMenuOpen((current) => !current)} aria-label="Configurar visibilidade do mapa" title="Visibilidade do mapa" aria-expanded={viewMenuOpen} aria-controls="map-visibility-menu"><Layers2 size={17} /></button>
       </div>
       {viewMenuOpen ? <aside id="map-visibility-menu" className="map-view-popover" aria-label="Visibilidade do mapa" data-testid="map-visibility-menu">
         <header><span><Eye size={15} /> Visibilidade</span><button type="button" onClick={() => setViewMenuOpen(false)} aria-label="Fechar opções de visibilidade"><X size={15} /></button></header>
         <fieldset>
-          <legend>Nomes dos bairros</legend>
+          <legend>Nomes dos {territoryPlural}</legend>
           {([
             { id: "all", label: "Sempre visíveis", detail: "Exibir todos conforme o zoom" },
             { id: "hover", label: "Somente ao passar", detail: "Revelar o nome sob o cursor" },
@@ -418,7 +420,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
         </fieldset>
         <div className="map-view-toggles">
           <button type="button" onClick={() => setShowBasemap((current) => !current)} aria-pressed={showBasemap}><span><strong>Mapa-base</strong><small>Ruas e referências urbanas</small></span><i className={showBasemap ? "on" : ""} /></button>
-          <button type="button" onClick={() => setShowBoundaries((current) => !current)} aria-pressed={showBoundaries}><span><strong>Limites territoriais</strong><small>Contorno dos bairros</small></span><i className={showBoundaries ? "on" : ""} /></button>
+          <button type="button" onClick={() => setShowBoundaries((current) => !current)} aria-pressed={showBoundaries}><span><strong>Limites territoriais</strong><small>Contorno dos {territoryPlural}</small></span><i className={showBoundaries ? "on" : ""} /></button>
         </div>
       </aside> : null}
       {!ready && !mapError && <div className="map-loading" role="status">Carregando indicadores territoriais...</div>}
@@ -427,7 +429,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
         <div className="map-error" role="alert">
           <AlertTriangle size={20} />
           <strong>Mapa indisponível</strong>
-          <span>{mapError} Os indicadores e a lista de bairros continuam disponíveis.</span>
+          <span>{mapError} Os indicadores e a lista de {territoryPlural} continuam disponíveis.</span>
           <button type="button" onClick={() => {
             setMapError(null);
             setBasemapWarning(false);

@@ -15,13 +15,16 @@ type NeighborhoodCommandProps = {
   items: NeighborhoodCommandItem[];
   selectedCode: string;
   onSelect: (code: string) => void;
+  scope?: "district" | "neighborhood";
 };
 
 function normalize(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 }
 
-export function NeighborhoodCommand({ items, selectedCode, onSelect }: NeighborhoodCommandProps) {
+export function NeighborhoodCommand({ items, selectedCode, onSelect, scope = "neighborhood" }: NeighborhoodCommandProps) {
+  const noun = scope === "district" ? "distrito sanitário" : "bairro";
+  const plural = scope === "district" ? "distritos sanitários" : "bairros";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
@@ -92,13 +95,13 @@ export function NeighborhoodCommand({ items, selectedCode, onSelect }: Neighborh
     <div className={`v2-neighborhood-command ${open ? "is-open" : ""}`}>
       <button type="button" className="v2-neighborhood-trigger" onClick={openCommand} aria-expanded={open} aria-haspopup="listbox" data-testid="v2-neighborhood-search">
         <span className="v2-neighborhood-trigger-icon"><LocateFixed size={16} /></span>
-        <span><small>Localizar território</small><strong>{selected?.name ?? "Selecionar bairro"}</strong></span>
+        <span><small>Localizar território</small><strong>{selected?.name ?? `Selecionar ${noun}`}</strong></span>
         <kbd>Ctrl F</kbd>
       </button>
 
       {open ? <>
         <button type="button" className="v2-command-backdrop" onClick={closeCommand} aria-label="Fechar busca territorial" />
-        <div className="v2-neighborhood-popover" role="dialog" aria-label="Buscar e navegar para um bairro">
+        <div className="v2-neighborhood-popover" role="dialog" aria-label={`Buscar e navegar para um ${noun}`}>
           <div className="v2-neighborhood-searchbox">
             <Search size={18} />
             <input
@@ -110,12 +113,12 @@ export function NeighborhoodCommand({ items, selectedCode, onSelect }: Neighborh
               value={query}
               onChange={(event) => updateQuery(event.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Digite um bairro do Recife"
+              placeholder={`Digite um ${noun} do Recife`}
             />
             <button type="button" onClick={closeCommand} aria-label="Fechar busca"><X size={16} /></button>
           </div>
           <div className="v2-search-feedback" aria-live="polite">
-            <span>{query ? `${results.length} correspondência${results.length === 1 ? "" : "s"}` : "94 bairros disponíveis"}</span>
+            <span>{query ? `${results.length} correspondência${results.length === 1 ? "" : "s"}` : `${items.length} ${plural} disponíveis`}</span>
             <span>O mapa acompanha a busca</span>
           </div>
           <div id="v2-neighborhood-results" className="v2-neighborhood-results" role="listbox">
@@ -129,12 +132,12 @@ export function NeighborhoodCommand({ items, selectedCode, onSelect }: Neighborh
                 onMouseEnter={() => setHighlighted(index)}
                 onClick={() => { onSelect(item.code); closeCommand(); }}
               >
-                <span><strong>{item.name}</strong><small>RPA {item.rpa ?? "—"} · prioridade #{item.priorityPosition ?? "—"}</small></span>
+                <span><strong>{item.name}</strong><small>{scope === "neighborhood" ? `RPA ${item.rpa ?? "—"} · ` : ""}prioridade #{item.priorityPosition ?? "—"}</small></span>
                 <em>{item.priorityScore ?? "—"}</em>
                 <CornerDownLeft size={14} />
               </button>
             ))}
-            {!results.length ? <p>Nenhum bairro encontrado. Tente parte do nome.</p> : null}
+            {!results.length ? <p>Nenhum {noun} encontrado. Tente parte do nome.</p> : null}
           </div>
         </div>
       </> : null}

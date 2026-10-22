@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(origin),
     title: "TYDE — Prioridade Territorial do Recife",
-    description: "Workspace de inteligência territorial para priorizar os 94 bairros do Recife com indicadores rastreáveis e limitações explícitas.",
+    description: "Workspace de inteligência territorial para analisar os oito Distritos Sanitários do Recife e explorar seus bairros com indicadores rastreáveis.",
     applicationName: "Tyde",
     icons: {
       icon: "/favicon.png",
@@ -19,10 +19,10 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     openGraph: {
       title: "TYDE — Prioridade Territorial do Recife",
-      description: "Prioridade operacional, qualidade dos dados e leitura territorial dos 94 bairros do Recife.",
+      description: "Prioridade operacional e qualidade dos dados nos oito Distritos Sanitários e 94 bairros do Recife.",
       type: "website",
       locale: "pt_BR",
-      images: [{ url: `${origin}/og-recife.png`, width: 1536, height: 1024, alt: "TYDE — Indicadores dos Bairros do Recife" }],
+      images: [{ url: `${origin}/og-recife.png`, width: 1536, height: 1024, alt: "TYDE — Indicadores territoriais do Recife" }],
     },
     twitter: {
       card: "summary_large_image",

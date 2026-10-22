@@ -45,6 +45,7 @@ const GoalsPanel = lazy(() => import("./GoalsPanel").then((module) => ({ default
 
 export type TydeV2Theme = "light" | "dark";
 export type TydeV2Indicator = "priority" | "sanitation" | "rainfall" | "epidemiology" | "tide";
+type TerritoryView = "district" | "neighborhood";
 
 type SourceRefreshResult = {
   id: string;
@@ -58,6 +59,9 @@ export type TydeV2Props = {
   contextData: NeighborhoodContextDataset;
   geography: NeighborhoodCollection;
   priorityRanking: PriorityRankingEntry[];
+  districtContextData: NeighborhoodContextDataset;
+  districtGeography: NeighborhoodCollection;
+  districtPriorityRanking: PriorityRankingEntry[];
   tideSnapshot: TideSnapshot | null;
   tideEvents: TideEvent[];
   tideSource: TideSourceDetails;
@@ -155,6 +159,9 @@ export function TydeV2({
   contextData,
   geography,
   priorityRanking,
+  districtContextData,
+  districtGeography,
+  districtPriorityRanking,
   tideSnapshot,
   tideEvents,
   tideSource,
@@ -162,15 +169,22 @@ export function TydeV2({
   initialSelectedCode,
   initialTheme = "light",
 }: TydeV2Props) {
-  const sortedNeighborhoods = useMemo(
-    () => [...contextData.neighborhoods].sort((left, right) => left.name.localeCompare(right.name, "pt-BR")),
-    [contextData.neighborhoods],
+  const [territoryView, setTerritoryView] = useState<TerritoryView>("district");
+  const activeContext = territoryView === "district" ? districtContextData : contextData;
+  const activeGeography = territoryView === "district" ? districtGeography : geography;
+  const activeRanking = territoryView === "district" ? districtPriorityRanking : priorityRanking;
+  const territoryPlural = territoryView === "district" ? "distritos sanitários" : "bairros";
+  const territorySingular = territoryView === "district" ? "distrito sanitário" : "bairro";
+  const sortedTerritories = useMemo(
+    () => [...activeContext.neighborhoods].sort((left, right) => left.name.localeCompare(right.name, "pt-BR")),
+    [activeContext.neighborhoods],
   );
-  const byCode = useMemo(() => new Map(contextData.neighborhoods.map((item) => [item.code, item])), [contextData.neighborhoods]);
-  const areaByCode = useMemo(() => new Map(geography.features.map((item) => [item.properties.code, item.properties.areaKm2])), [geography.features]);
-  const rpaByCode = useMemo(() => new Map(geography.features.map((item) => [item.properties.code, item.properties.rpa])), [geography.features]);
-  const defaultCode = initialSelectedCode ?? priorityRanking[0]?.code ?? sortedNeighborhoods[0]?.code ?? "";
+  const byCode = useMemo(() => new Map(activeContext.neighborhoods.map((item) => [item.code, item])), [activeContext.neighborhoods]);
+  const areaByCode = useMemo(() => new Map(activeGeography.features.map((item) => [item.properties.code, item.properties.areaKm2])), [activeGeography.features]);
+  const rpaByCode = useMemo(() => new Map(activeGeography.features.map((item) => [item.properties.code, item.properties.rpa])), [activeGeography.features]);
+  const defaultCode = districtPriorityRanking[0]?.code ?? districtContextData.neighborhoods[0]?.code ?? "";
   const [selectedCode, setSelectedCode] = useState(defaultCode);
+  const [selectedCodes, setSelectedCodes] = useState({ district: defaultCode, neighborhood: initialSelectedCode ?? priorityRanking[0]?.code ?? "" });
   const [mapSelectedCode, setMapSelectedCode] = useState<string | null>(null);
   const [theme, setTheme] = useState<TydeV2Theme>(initialTheme);
   const [indicator, setIndicator] = useState<TydeV2Indicator>("priority");
@@ -248,16 +262,16 @@ export function TydeV2({
   }, [contextData]);
 
   const effectiveRanking = useMemo(
-    () => buildPriorityStrategyRanking(priorityRanking, areaByCode, priorityStrategy),
-    [areaByCode, priorityRanking, priorityStrategy],
+    () => buildPriorityStrategyRanking(activeRanking, areaByCode, priorityStrategy),
+    [activeRanking, areaByCode, priorityStrategy],
   );
   const defaultPriorityByCode = useMemo(
-    () => new Map(priorityRanking.map((item) => [item.code, item])),
-    [priorityRanking],
+    () => new Map(activeRanking.map((item) => [item.code, item])),
+    [activeRanking],
   );
   const priorityByCode = useMemo(() => new Map(effectiveRanking.map((item) => [item.code, item])), [effectiveRanking]);
 
-  const selected = byCode.get(selectedCode) ?? sortedNeighborhoods[0];
+  const selected = byCode.get(selectedCode) ?? sortedTerritories[0];
   const selectedPriority = selected ? priorityByCode.get(selected.code) : undefined;
   const selectedDefaultPriority = selected ? defaultPriorityByCode.get(selected.code) : undefined;
   const rainfallStale = selected && now !== null ? isStale(selected.rainfall.oldestObservedAt, now) : true;
@@ -275,7 +289,7 @@ export function TydeV2({
       ? effectiveRanking.filter((item) => item.name.toLocaleLowerCase("pt-BR").includes(normalized))
       : effectiveRanking;
   }, [effectiveRanking, query]);
-  const neighborhoodCommands = useMemo<NeighborhoodCommandItem[]>(() => sortedNeighborhoods.map((item) => {
+  const territoryCommands = useMemo<NeighborhoodCommandItem[]>(() => sortedTerritories.map((item) => {
     const priority = priorityByCode.get(item.code);
     return {
       code: item.code,
@@ -284,7 +298,17 @@ export function TydeV2({
       priorityPosition: priority?.position,
       priorityScore: priority?.priorityScore,
     };
-  }), [priorityByCode, rpaByCode, sortedNeighborhoods]);
+  }), [priorityByCode, rpaByCode, sortedTerritories]);
+
+  function switchTerritoryView(view: TerritoryView, code?: string) {
+    if (view === territoryView) return;
+    setTerritoryView(view);
+    setSelectedCode(code ?? selectedCodes[view]);
+    if (code) setSelectedCodes((current) => ({ ...current, [view]: code }));
+    setMapSelectedCode(code ?? null);
+    setQuery("");
+    setPriorityStrategy("default");
+  }
 
   function selectNeighborhood(code: string, origin: "busca" | "mapa" | "ranking" = "mapa") {
     const next = byCode.get(code);
@@ -293,6 +317,7 @@ export function TydeV2({
     if (code === selectedCode) return;
     const priority = priorityByCode.get(code);
     setSelectedCode(code);
+    setSelectedCodes((current) => ({ ...current, [territoryView]: code }));
     setMonitorEvents((current) => [{
       id: `territory-${Date.now()}`,
       time: new Date().toISOString(),
@@ -302,8 +327,8 @@ export function TydeV2({
   }
 
   const mapCollection = useMemo(() => ({
-    ...geography,
-    features: geography.features.map((feature) => {
+    ...activeGeography,
+    features: activeGeography.features.map((feature) => {
       const context = byCode.get(feature.properties.code);
       if (!context) return feature;
       const priority = priorityByCode.get(context.code);
@@ -323,14 +348,18 @@ export function TydeV2({
         },
       };
     }),
-  }) as NeighborhoodCollection, [byCode, geography, priorityByCode, tideSnapshot?.heightMeters]);
+  }) as NeighborhoodCollection, [activeGeography, byCode, priorityByCode, tideSnapshot?.heightMeters]);
 
   if (!selected) return null;
 
+  const selectedDistrict = territoryView === "district" ? districtGeography.features.find((feature) => feature.properties.code === selected.code) : null;
+  const districtNeighborhoodCodes = selectedDistrict?.properties.neighborhoodCodes ?? [];
+  const firstDistrictNeighborhood = priorityRanking.find((item) => districtNeighborhoodCodes.includes(item.code))?.code;
+
   const activeSources = [
-    { id: "sanitation", label: "Saneamento", meta: "Bairro · Censo 2022 · em cache", url: contextData.metadata.sources.sanitation.url },
-    { id: "rainfall", label: "Chuva", meta: "Estações → bairro · snapshot", url: contextData.metadata.sources.rainfall.url },
-    { id: "epidemiology", label: "Epidemiologia", meta: `Bairro · ${selected.epidemiology.period.startYear}–${selected.epidemiology.period.endYear} · histórico`, url: contextData.metadata.sources.epidemiology.url },
+    { id: "sanitation", label: "Saneamento", meta: `${territoryView === "district" ? "Bairros → distrito" : "Bairro"} · Censo 2022 · em cache`, url: contextData.metadata.sources.sanitation.url },
+    { id: "rainfall", label: "Chuva", meta: `${territoryView === "district" ? "Estações → bairros → distrito" : "Estações → bairro"} · snapshot`, url: contextData.metadata.sources.rainfall.url },
+    { id: "epidemiology", label: "Epidemiologia", meta: `${territoryView === "district" ? "Bairros → distrito" : "Bairro"} · ${selected.epidemiology.period.startYear}–${selected.epidemiology.period.endYear} · histórico`, url: contextData.metadata.sources.epidemiology.url },
     { id: "tide", label: "Maré", meta: `${tideSource.station} · previsão anual`, url: tideSource.url },
   ];
   const plannedSources = [
@@ -399,10 +428,10 @@ export function TydeV2({
           <span>Operação Recife</span>
         </div>
         <div className="v2-city-title">
-          <span>Recife · 94 bairros mapeados</span>
+          <span>Recife · {activeContext.neighborhoods.length} {territoryPlural} mapeados</span>
           <h1>Decisão territorial</h1>
         </div>
-        <NeighborhoodCommand items={neighborhoodCommands} selectedCode={selected.code} onSelect={(code) => selectNeighborhood(code, "busca")} />
+        <NeighborhoodCommand key={territoryView} items={territoryCommands} selectedCode={selected.code} scope={territoryView} onSelect={(code) => selectNeighborhood(code, "busca")} />
         <button type="button" className={`v2-data-health ${rainfallStale ? "stale" : "fresh"}`} onClick={() => { openSources(); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-label="Abrir qualidade e fontes dos dados">
           {rainfallStale ? <FileClock size={16} /> : <CheckCircle2 size={16} />}
           <span className="v2-health-copy"><strong>{rainfallStale ? "A chuva está desatualizada" : "Chuva atualizada"}</strong><small>{formatDate(selected.rainfall.observedAt)}</small></span>
@@ -423,8 +452,8 @@ export function TydeV2({
           })}</div>
           <span className="v2-rail-section-label">Gestão</span>
           <div className="v2-rail-tool-list">
-            <button type="button" className={progressOpen ? "active" : ""} onClick={() => { setProgressOpen((current) => !current); setGoalsOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={progressOpen} title="Progressão dos bairros" data-testid="v2-progress-trigger"><CalendarRange size={18} /><span>Progressão</span></button>
-            <button type="button" className={goalsOpen ? "active" : ""} onClick={() => { setGoalsOpen((current) => !current); setProgressOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={goalsOpen} title="Metas do bairro" data-testid="v2-goals-trigger"><Target size={18} /><span>Metas</span></button>
+            <button type="button" className={progressOpen ? "active" : ""} onClick={() => { setProgressOpen((current) => !current); setGoalsOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={progressOpen} title={`Progressão dos ${territoryPlural}`} data-testid="v2-progress-trigger"><CalendarRange size={18} /><span>Progressão</span></button>
+            <button type="button" className={goalsOpen ? "active" : ""} onClick={() => { setGoalsOpen((current) => !current); setProgressOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={goalsOpen} title={`Metas do ${territorySingular}`} data-testid="v2-goals-trigger"><Target size={18} /><span>Metas</span></button>
             <button type="button" className={`v2-rail-monitor ${monitorOpen ? "active" : ""}`} onClick={() => { setMonitorOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={monitorOpen} title="Monitor territorial"><SquareTerminal size={18} /><span>Monitor</span></button>
             <button type="button" className={`v2-rail-communication ${communicationOpen ? "active" : ""}`} onClick={() => { setCommunicationOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setMonitorOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={communicationOpen} title="Comunicação operacional"><RadioTower size={18} /><span>Comunicação</span></button>
             <button type="button" className="v2-rail-source" onClick={() => { openSources(); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); }} aria-label="Abrir conexões, fontes e limitações" title="Conexões de dados"><Database size={18} /><span>Fontes</span></button>
@@ -442,12 +471,17 @@ export function TydeV2({
             tideBand={tideBandFor(currentTide)}
             tideHeightMeters={currentTide?.heightMeters}
             overlay={mapReadout}
+            territoryPlural={territoryPlural}
           />
 
           <div className="v2-priority-toolbar" aria-label="Controles de prioridade territorial">
+            <div className="v2-territory-switch" role="group" aria-label="Unidade territorial da visualização">
+              <button type="button" className={territoryView === "district" ? "active" : ""} onClick={() => switchTerritoryView("district")} aria-pressed={territoryView === "district"} data-testid="v2-view-district">Distritos</button>
+              <button type="button" className={territoryView === "neighborhood" ? "active" : ""} onClick={() => switchTerritoryView("neighborhood")} aria-pressed={territoryView === "neighborhood"} data-testid="v2-view-neighborhood">Bairros</button>
+            </div>
             <label className="v2-priority-picker">
-              <span>Priorizar bairros por</span>
-              <select aria-label="Priorizar bairros por" value={priorityStrategy} onChange={(event) => setPriorityStrategy(event.target.value as PriorityStrategy)} data-testid="v2-priority-strategy">
+              <span>Priorizar {territoryPlural} por</span>
+              <select aria-label={`Priorizar ${territoryPlural} por`} value={priorityStrategy} onChange={(event) => setPriorityStrategy(event.target.value as PriorityStrategy)} data-testid="v2-priority-strategy">
                 {Object.entries(PRIORITY_STRATEGIES).map(([id, strategy]) => <option key={id} value={id}>{strategy.label}</option>)}
               </select>
             </label>
@@ -456,16 +490,16 @@ export function TydeV2({
 
           <aside id="v2-priority-queue" className={`v2-priority-drawer ${queueOpen ? "is-open" : ""}`} aria-label="Onde agir primeiro" aria-hidden={!queueOpen}>
             <header><div><span>Triagem operacional</span><h2>Onde agir primeiro</h2></div><button type="button" onClick={() => setQueueOpen(false)} aria-label="Fechar fila de prioridade"><X size={17} /></button></header>
-            <label className="v2-queue-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar no ranking" aria-label="Buscar bairro no ranking" data-testid="v2-ranking-search" /></label>
+            <label className="v2-queue-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar no ranking" aria-label={`Buscar ${territorySingular} no ranking`} data-testid="v2-ranking-search" /></label>
             <div className="v2-queue-list" role="list">
               {filteredRanking.map((item) => <button type="button" key={item.code} className={item.code === selected.code ? "active" : ""} onClick={() => selectNeighborhood(item.code, "ranking")} aria-pressed={item.code === selected.code} data-testid={`v2-ranking-item-${item.code}`}><b>{String(item.position).padStart(2, "0")}</b><span><strong>{item.name}</strong><small>{strategyValueLabel(item, priorityStrategy)}</small></span><em>{item.priorityScore}</em></button>)}
-              {!filteredRanking.length ? <p className="v2-empty">Nenhum bairro encontrado.</p> : null}
+              {!filteredRanking.length ? <p className="v2-empty">Nenhum {territorySingular} encontrado.</p> : null}
             </div>
-            <p className="v2-queue-note"><AlertTriangle size={13} /> Perspectiva relativa de planejamento. Não substitui risco nem alerta oficial.</p>
+            <p className="v2-queue-note"><AlertTriangle size={13} /> Triagem exploratória entre {territoryPlural}. Indicadores e pesos aguardam validação; não substitui risco nem alerta oficial.</p>
           </aside>
 
           <Suspense fallback={null}>
-            {communicationOpen ? <CommunicationPanel open neighborhoods={sortedNeighborhoods} defaultNeighborhood={selected.name} onClose={() => setCommunicationOpen(false)} /> : null}
+            {communicationOpen ? <CommunicationPanel open neighborhoods={contextData.neighborhoods} defaultNeighborhood={territoryView === "neighborhood" ? selected.name : contextData.neighborhoods.find((item) => item.code === firstDistrictNeighborhood)?.name ?? ""} onClose={() => setCommunicationOpen(false)} /> : null}
             {monitorOpen ? <LiveMonitor events={monitorEvents} generatedAt={contextData.metadata.generatedAt} sourceRefreshPending={refreshStatus === "loading"} onRefreshSources={() => refreshSources()} onClose={() => setMonitorOpen(false)} /> : null}
             {tideOpen ? <TidePanel snapshot={currentTide} events={tideEvents} source={tideSource} onClose={() => setTideOpen(false)} /> : null}
             {progressOpen ? <ProgressPanel selected={selected} priority={selectedPriority} generatedAt={contextData.metadata.generatedAt} storedCycles={storedCycles} onClose={() => setProgressOpen(false)} /> : null}
@@ -476,7 +510,7 @@ export function TydeV2({
         <section className="v2-decision-dock" aria-label={`Por que priorizar ${selected.name}`} aria-live="polite">
           <div className="v2-territory-identity">
             <span className={`v2-score ${priorityTone(selectedPriority)}`}>{selectedPriority?.priorityScore ?? "—"}</span>
-            <div><small>{priorityStrategy === "default" ? "Por que priorizar" : priorityStrategyMeta.label}</small><h2>{selected.name}</h2><p>{priorityStrategy === "default" ? priorityLabel(selectedPriority) : selectedPriority ? strategyValueLabel(selectedPriority, priorityStrategy) : "Sem classificação"} · #{selectedPriority?.position ?? "—"} de {effectiveRanking.length}</p></div>
+            <div><small>{priorityStrategy === "default" ? "Por que priorizar" : priorityStrategyMeta.label}</small><h2>{selected.name}</h2><p>{priorityStrategy === "default" ? priorityLabel(selectedPriority) : selectedPriority ? strategyValueLabel(selectedPriority, priorityStrategy) : "Sem classificação"} · #{selectedPriority?.position ?? "—"} de {effectiveRanking.length}{territoryView === "district" ? ` · ${districtNeighborhoodCodes.length} bairros` : ""}</p>{firstDistrictNeighborhood ? <button type="button" className="v2-district-drilldown" aria-label={`Explorar bairros de ${selected.name}`} onClick={() => switchTerritoryView("neighborhood", firstDistrictNeighborhood)}>Explorar bairros <ArrowUpRight size={12} /></button> : null}</div>
           </div>
           <div className="v2-dock-metrics">
             <div className="v2-metric-item is-sanitation"><span className="v2-metric-icon"><Droplets size={15} /></span><span className="v2-metric-copy"><small>Saneamento</small><strong>{formatNumber(selected.sanitation.index, 1)}<em>%</em></strong></span></div>
@@ -500,16 +534,16 @@ export function TydeV2({
           <div className="v2-deploy-note"><Database size={17} /><div><strong>Atualização dos dados</strong><p>A chuva é consultada na APAC ao abrir o painel e a cada cinco minutos. Saneamento e histórico epidemiológico vêm das bases oficiais publicadas por período; o sincronizador confere a base diariamente.</p></div></div>
           <section className="v2-tyde-base" aria-label="Base pública Tyde">
             <span className="v2-source-title">Tyde como fonte</span>
-            <div className="v2-tyde-base-content"><span className="v2-tyde-base-icon"><Braces size={18} /></span><div><strong>Base territorial consolidada</strong><p>Os 94 bairros, seus indicadores agregados, origem e versão metodológica podem ser consumidos em JSON. Cada sincronização preserva um ciclo para comparação futura.</p><small>{storedCycles} {storedCycles === 1 ? "ciclo preservado" : "ciclos preservados"} neste navegador · histórico epidemiológico {selected.epidemiology.period.startYear}–{selected.epidemiology.period.endYear}</small></div></div>
-            <a className="v2-base-download" href="/api/public/neighborhoods?download=1" download><Download size={14} /> Baixar base atual</a>
-            <a className="v2-base-endpoint" href="/api/public/neighborhoods" target="_blank" rel="noreferrer"><code>/api/public/neighborhoods</code><ExternalLink size={13} /></a>
-            <p className="v2-base-privacy">Somente dados agregados por bairro. A Tyde mantém a atribuição das fontes originais e não publica registros pessoais.</p>
+            <div className="v2-tyde-base-content"><span className="v2-tyde-base-icon"><Braces size={18} /></span><div><strong>Base territorial consolidada</strong><p>{territoryView === "district" ? "Os 8 distritos são agregados a partir dos 94 bairros vinculados pela Prefeitura do Recife." : "Os 94 bairros, seus indicadores agregados, origem e versão metodológica podem ser consumidos em JSON."} Cada sincronização preserva um ciclo para comparação futura.</p><small>{storedCycles} {storedCycles === 1 ? "ciclo preservado" : "ciclos preservados"} neste navegador · histórico epidemiológico {selected.epidemiology.period.startYear}–{selected.epidemiology.period.endYear}</small></div></div>
+            <a className="v2-base-download" href={`/api/public/${territoryView === "district" ? "districts" : "neighborhoods"}?download=1`} download><Download size={14} /> Baixar base atual</a>
+            <a className="v2-base-endpoint" href={`/api/public/${territoryView === "district" ? "districts" : "neighborhoods"}`} target="_blank" rel="noreferrer"><code>/api/public/{territoryView === "district" ? "districts" : "neighborhoods"}</code><ExternalLink size={13} /></a>
+            <p className="v2-base-privacy">Somente dados territoriais agregados. A Tyde mantém a atribuição das fontes originais e não publica registros pessoais.</p>
           </section>
           {rainfallStale ? <div className="v2-snapshot-warning"><FileClock size={18} /><div><strong>A chuva está desatualizada</strong><p>O último snapshot disponível não deve ser tratado como tempo real. Observação mais recente: {formatDate(selected.rainfall.observedAt)}.</p></div></div> : null}
           {lastCheckedAt ? <p className="v2-source-check-time">Fontes verificadas em {formatDate(lastCheckedAt)}. Acesso a um arquivo ou site não comprova dados recentes; os indicadores mantêm o último ciclo processado.</p> : null}
           <section><span className="v2-source-title">Conectores do ciclo atual</span>{activeSources.map((source) => { const check = sourceAvailability(source.id); return <div className="v2-source-row" key={source.label}><a href={source.url} target="_blank" rel="noreferrer"><span><strong>{source.label}</strong><small>{source.meta}</small></span><ExternalLink size={13} /></a><span className={`v2-source-state ${check?.state ?? (sourcesPending ? "checking" : "unchecked")}`}><i />{sourceStateLabel(check, sourcesPending)}</span><button type="button" onClick={() => refreshSources([source.id])} disabled={refreshStatus === "loading"}><PlugZap size={13} /> Testar</button></div>; })}</section>
           <section><span className="v2-source-title">Conectores preparados</span>{plannedSources.map((source) => { const check = sourceAvailability(source.id); return <div className="v2-source-row" key={source.label}><a href={source.url} target="_blank" rel="noreferrer"><span><strong>{source.label}</strong><small>{source.meta}</small></span><ExternalLink size={13} /></a><span className={`v2-source-state ${check?.state ?? (sourcesPending ? "checking" : "unchecked")}`}><i />{sourceStateLabel(check, sourcesPending)}</span><button type="button" onClick={() => refreshSources([source.id])} disabled={refreshStatus === "loading"}><PlugZap size={13} /> Testar</button></div>; })}</section>
-          <div className="v2-method-note"><MapPinned size={16} /><p>O ranking atual usa 50% déficit de saneamento, 30% chuva em 24 h e 20% histórico epidemiológico. Maré é contexto municipal e não altera sozinha a ordem. A condição hidrológica entrará quando a integração da APAC for operacional.</p></div>
+          <div className="v2-method-note"><MapPinned size={16} /><p>{territoryView === "district" ? "No distrito, cobertura de saneamento é ponderada pelos domicílios; chuva interpolada é ponderada pela área dos bairros; registros epidemiológicos são somados e a taxa é recalculada pela população distrital. " : ""}O ranking atual usa 50% déficit de saneamento, 30% chuva em 24 h e 20% histórico epidemiológico. Indicadores, hipótese e pesos ainda precisam de validação com a Prefeitura. Maré é contexto municipal e não altera sozinha a ordem.</p></div>
           <p className="v2-data-gap">Lacuna documentada: {selected.epidemiology.dataGaps[0] ?? "nenhuma nesta base"}</p>
         </aside>
       </div> : null}
