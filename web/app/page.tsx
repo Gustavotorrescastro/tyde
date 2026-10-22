@@ -81,6 +81,7 @@ export default function NeighborhoodIndicatorsDashboard() {
   const [contextData, setContextData] = useState(initialContextData);
   const [appVersion, setAppVersion] = useState<AppVersion>("v2");
   const [selectedCode, setSelectedCode] = useState(defaultNeighborhood.code);
+  const [mapSelectedCode, setMapSelectedCode] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>("dark");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -141,6 +142,11 @@ export default function NeighborhoodIndicatorsDashboard() {
   );
   const selected = neighborhoodByCode.get(selectedCode) ?? defaultNeighborhood;
   const selectedPriority = priorityByCode.get(selected.code) ?? priorityRanking[0];
+
+  function selectNeighborhood(code: string) {
+    setSelectedCode(code);
+    setMapSelectedCode(code);
+  }
 
   const mapCollection = useMemo(() => ({
     ...geography,
@@ -244,7 +250,7 @@ export default function NeighborhoodIndicatorsDashboard() {
               <label className="filter-field">
                 <span>Bairro</span>
                 <span className="filter-select">
-                  <select value={selected.code} onChange={(event) => setSelectedCode(event.target.value)}>
+                  <select value={selected.code} onChange={(event) => selectNeighborhood(event.target.value)}>
                     {neighborhoodOptions.map((item) => <option value={item.code} key={item.code}>{item.name}</option>)}
                   </select>
                   <ChevronDown size={15} />
@@ -278,7 +284,7 @@ export default function NeighborhoodIndicatorsDashboard() {
               <div><span className="network-eyebrow">Cobertura de saneamento</span><h2 id="context-map-title">Indicadores dos bairros do Recife</h2></div>
               <div className="map-network-status"><i /><span><strong>{selected.name}</strong><small>prioridade relativa #{selectedPriority.position} · índice {selectedPriority.priorityScore}/100</small></span></div>
             </div>
-            <InteractiveMap collection={mapCollection} selectedCode={selected.code} theme={theme} onSelect={setSelectedCode} />
+            <InteractiveMap collection={mapCollection} selectedCode={mapSelectedCode} theme={theme} onSelect={selectNeighborhood} onClearSelection={() => setMapSelectedCode(null)} />
             <div className="indicator-legend" aria-label="Legenda do índice de saneamento básico">
               {(["high", "intermediate", "low"] as CoverageBand[]).map((band) => (
                 <span key={band}><i style={{ background: coverageMeta[band].color }} />{coverageMeta[band].label} <b>{coverageMeta[band].range}</b></span>
@@ -315,7 +321,7 @@ export default function NeighborhoodIndicatorsDashboard() {
               <button type="button" id="neighborhood-details-tab" role="tab" aria-selected={rightPanelView === "details"} aria-controls="neighborhood-details-panel" onClick={() => setRightPanelView("details")}><FileText size={14} /> Ficha do bairro</button>
             </div>
             {rightPanelView === "ranking" ? (
-              <PriorityRanking ranking={priorityRanking} selectedCode={selected.code} tideHeightMeters={tideSnapshot?.heightMeters ?? null} tideTrend={tideTrendLabel(tideSnapshot?.trend)} onSelect={setSelectedCode} />
+              <PriorityRanking ranking={priorityRanking} selectedCode={selected.code} tideHeightMeters={tideSnapshot?.heightMeters ?? null} tideTrend={tideTrendLabel(tideSnapshot?.trend)} onSelect={selectNeighborhood} />
             ) : (
             <div className="context-detail-scroll" id="neighborhood-details-panel" role="tabpanel" aria-labelledby="neighborhood-details-tab">
               <section className="context-metric-card">

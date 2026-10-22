@@ -38,9 +38,10 @@ type SignalBand = "critical" | "watch" | "stable";
 
 type ContextMapProps = {
   collection: NeighborhoodCollection;
-  selectedCode: string;
+  selectedCode: string | null;
   theme: "dark" | "light";
   onSelect: (code: string) => void;
+  onClearSelection: () => void;
   mode?: MapIndicatorMode;
   tideBand?: SignalBand;
   tideHeightMeters?: number | null;
@@ -143,13 +144,14 @@ function formatNumber(value: number, digits = 1) {
   }).format(value);
 }
 
-export default function InteractiveMap({ collection, selectedCode, theme, onSelect, mode = "sanitation", tideBand = "stable", tideHeightMeters = null, overlay }: ContextMapProps) {
+export default function InteractiveMap({ collection, selectedCode, theme, onSelect, onClearSelection, mode = "sanitation", tideBand = "stable", tideHeightMeters = null, overlay }: ContextMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<MapLibrePopup | null>(null);
   const collectionRef = useRef(collection);
   const selectedCodeRef = useRef(selectedCode);
   const onSelectRef = useRef(onSelect);
+  const onClearSelectionRef = useRef(onClearSelection);
   const tideHeightMetersRef = useRef(tideHeightMeters);
   const labelModeRef = useRef<MapLabelMode>("all");
   const hoveredCodeRef = useRef<string | number | null>(null);
@@ -165,6 +167,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   useEffect(() => { collectionRef.current = collection; }, [collection]);
   useEffect(() => { selectedCodeRef.current = selectedCode; }, [selectedCode]);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
+  useEffect(() => { onClearSelectionRef.current = onClearSelection; }, [onClearSelection]);
   useEffect(() => { tideHeightMetersRef.current = tideHeightMeters; }, [tideHeightMeters]);
   useEffect(() => { labelModeRef.current = labelMode; }, [labelMode]);
 
@@ -250,14 +253,14 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           id: "neighborhood-selected-fill",
           type: "fill",
           source: "neighborhoods",
-          filter: ["==", ["to-string", ["get", "code"]], String(selectedCodeRef.current)],
+          filter: ["==", ["to-string", ["get", "code"]], selectedCodeRef.current ?? "__no_selection__"],
           paint: { "fill-color": coverageColorExpression, "fill-opacity": .74 },
         });
         map.addLayer({
           id: "neighborhood-selected-line",
           type: "line",
           source: "neighborhoods",
-          filter: ["==", ["to-string", ["get", "code"]], String(selectedCodeRef.current)],
+          filter: ["==", ["to-string", ["get", "code"]], selectedCodeRef.current ?? "__no_selection__"],
           paint: { "line-color": "#e0a207", "line-width": 3, "line-opacity": 1 },
         });
         map.addLayer({
@@ -326,13 +329,29 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   }, [collection]);
 
   useEffect(() => {
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || selectedCodeRef.current === null) return;
+      const target = event.target;
+      if (target instanceof Element && target.closest("[role='dialog'], [aria-modal='true'], .v2-provenance-layer, input, textarea, select, [contenteditable='true']")) return;
+      event.preventDefault();
+      onClearSelectionRef.current();
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, []);
+
+  useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
+    const filterValue = selectedCode ?? "__no_selection__";
     for (const layerId of ["neighborhood-selected-fill", "neighborhood-selected-line"]) {
-      map.setFilter(layerId, ["==", ["to-string", ["get", "code"]], String(selectedCode)]);
+      map.setFilter(layerId, ["==", ["to-string", ["get", "code"]], filterValue]);
     }
-    const feature = collectionRef.current.features.find((item) => String(item.properties.code) === String(selectedCode));
+    const feature = selectedCode === null
+      ? undefined
+      : collectionRef.current.features.find((item) => String(item.properties.code) === selectedCode);
     if (feature) map.fitBounds(featureBounds(feature), { padding: 76, maxZoom: 14.8, duration: cameraDuration(650) });
+    else if (selectedCode === null) map.fitBounds(recifeBounds, { padding: 32, maxZoom: 12, duration: cameraDuration(500) });
   }, [ready, selectedCode]);
 
   useEffect(() => {

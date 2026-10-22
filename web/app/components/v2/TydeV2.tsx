@@ -171,6 +171,7 @@ export function TydeV2({
   const rpaByCode = useMemo(() => new Map(geography.features.map((item) => [item.properties.code, item.properties.rpa])), [geography.features]);
   const defaultCode = initialSelectedCode ?? priorityRanking[0]?.code ?? sortedNeighborhoods[0]?.code ?? "";
   const [selectedCode, setSelectedCode] = useState(defaultCode);
+  const [mapSelectedCode, setMapSelectedCode] = useState<string | null>(null);
   const [theme, setTheme] = useState<TydeV2Theme>(initialTheme);
   const [indicator, setIndicator] = useState<TydeV2Indicator>("priority");
   const [priorityStrategy, setPriorityStrategy] = useState<PriorityStrategy>("default");
@@ -286,9 +287,10 @@ export function TydeV2({
   }), [priorityByCode, rpaByCode, sortedNeighborhoods]);
 
   function selectNeighborhood(code: string, origin: "busca" | "mapa" | "ranking" = "mapa") {
-    if (code === selectedCode) return;
     const next = byCode.get(code);
     if (!next) return;
+    setMapSelectedCode(code);
+    if (code === selectedCode) return;
     const priority = priorityByCode.get(code);
     setSelectedCode(code);
     setMonitorEvents((current) => [{
@@ -432,9 +434,10 @@ export function TydeV2({
         <section className="v2-map-stage" aria-label="Mapa operacional do Recife">
           <InteractiveMap
             collection={mapCollection}
-            selectedCode={selected.code}
+            selectedCode={mapSelectedCode}
             theme={theme}
             onSelect={(code) => selectNeighborhood(code, "mapa")}
+            onClearSelection={() => setMapSelectedCode(null)}
             mode={indicator}
             tideBand={tideBandFor(currentTide)}
             tideHeightMeters={currentTide?.heightMeters}
