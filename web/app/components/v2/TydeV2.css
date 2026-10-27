@@ -688,7 +688,7 @@
 .v2-data-gap { margin: 0; color: var(--v2-muted); font-size: 10px; line-height: 1.5; }
 .v2-data-gap { margin: 0 16px; }
 
-.v2-refresh-feedback { max-width: 470px; min-height: 42px; padding: 8px 8px 8px 13px; position: fixed; top: 88px; right: 16px; z-index: 70; display: flex; align-items: center; gap: 10px; border: 1px solid var(--v2-line-strong); border-radius: 6px; color: var(--v2-ink); background: var(--v2-surface); box-shadow: 0 14px 34px rgba(20, 32, 25, .16); font-size: 10px; line-height: 1.4; opacity: 0; pointer-events: none; transform: translateY(-8px); transition: opacity 160ms ease, transform 200ms cubic-bezier(.2, .8, .2, 1); }
+.v2-refresh-feedback { max-width: 470px; min-height: 42px; padding: 8px 8px 8px 13px; position: fixed; top: 88px; right: 16px; z-index: 40; display: flex; align-items: center; gap: 10px; border: 1px solid var(--v2-line-strong); border-radius: 6px; color: var(--v2-ink); background: var(--v2-surface); box-shadow: 0 14px 34px rgba(20, 32, 25, .16); font-size: 10px; line-height: 1.4; opacity: 0; pointer-events: none; transform: translateY(-8px); transition: opacity 160ms ease, transform 200ms cubic-bezier(.2, .8, .2, 1); }
 .v2-refresh-feedback.loading,
 .v2-refresh-feedback.success,
 .v2-refresh-feedback.error { opacity: 1; pointer-events: auto; transform: translateY(0); }

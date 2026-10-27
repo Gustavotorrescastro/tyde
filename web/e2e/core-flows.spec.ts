@@ -43,14 +43,23 @@ test("Esc volta à visão geral e mostra o distrito mais prioritário", async ({
 });
 
 test("abre fontes e maré e mantém o endpoint da base alinhado à visualização", async ({ page }) => {
+  let finishRefresh!: () => void;
+  const refreshHeld = new Promise<void>((resolve) => { finishRefresh = resolve; });
+  await page.route("**/api/sources/refresh", async (route) => {
+    await refreshHeld;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ checkedAt: new Date().toISOString(), sources: [] }) });
+  });
+
   await page.getByRole("button", { name: "Abrir conexões, fontes e limitações" }).click();
   await expect(page.getByTestId("v2-sources-sheet")).toBeVisible();
   await expect(page.getByTestId("v2-sources-sheet").locator(".v2-base-endpoint")).toHaveAttribute("href", "/api/public/districts");
+  await expect(page.locator(".v2-refresh-feedback")).toHaveClass(/loading/);
   await page.getByRole("button", { name: "Fechar fontes", exact: true }).click();
   await page.getByTestId("v2-view-neighborhood").click();
   await page.getByRole("button", { name: "Abrir conexões, fontes e limitações" }).click();
   await expect(page.getByTestId("v2-sources-sheet").locator(".v2-base-endpoint")).toHaveAttribute("href", "/api/public/neighborhoods");
   await page.getByRole("button", { name: "Fechar fontes", exact: true }).click();
+  finishRefresh();
   await page.getByRole("button", { name: "Abrir tábua de maré" }).click();
   await expect(page.getByTestId("v2-tide-panel")).toBeVisible();
 });
