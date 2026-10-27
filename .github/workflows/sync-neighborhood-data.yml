@@ -23,7 +23,15 @@ jobs:
         working-directory: web
       - run: npm run data:sync
         working-directory: web
+      - run: npm run lint
+        working-directory: web
+      - run: npm run typecheck
+        working-directory: web
       - run: npm test
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run test:e2e
         working-directory: web
       - name: Publicar ciclo validado
         run: |

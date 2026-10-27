@@ -40,6 +40,16 @@ Para validar a versão de produção:
 npm test
 ```
 
+Para rodar também a checagem de código, tipos e os fluxos no navegador:
+
+```bash
+npm --prefix web run lint
+npm --prefix web run typecheck
+npm --prefix web run test:e2e
+```
+
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa essas verificações em cada push para `main` e em pull requests direcionados à `main`. Os testes de navegador usam Chromium e simulam a indisponibilidade da leitura de chuva, sem depender da APAC para passar. O sincronizador diário valida o mesmo conjunto antes de publicar dados, pois commits gerados pelo `GITHUB_TOKEN` não iniciam outro workflow de `push`.
+
 ## Estrutura principal
 
 - `web/app/page.tsx`: entrada da V2 por distrito e V1 clássica por bairro;
