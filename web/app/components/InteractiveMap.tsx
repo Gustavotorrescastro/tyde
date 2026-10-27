@@ -29,11 +29,13 @@ export type NeighborhoodProperties = {
   priorityBand?: SignalBand;
   rainfallBand?: SignalBand;
   epidemiologyBand?: SignalBand;
+  occurrenceBand?: SignalBand | "none" | "unknown";
+  occurrenceCount?: number;
 };
 
 export type NeighborhoodCollection = FeatureCollection<Polygon | MultiPolygon, NeighborhoodProperties>;
 
-export type MapIndicatorMode = "priority" | "sanitation" | "rainfall" | "epidemiology" | "tide";
+export type MapIndicatorMode = "priority" | "sanitation" | "rainfall" | "epidemiology" | "tide" | "occurrences";
 export type MapLabelMode = "all" | "hover" | "none";
 type SignalBand = "critical" | "watch" | "stable";
 
@@ -48,6 +50,7 @@ type ContextMapProps = {
   tideHeightMeters?: number | null;
   overlay?: ReactNode;
   territoryPlural?: string;
+  focusFeature?: Feature<Polygon | MultiPolygon> | null;
 };
 
 const coverageColorExpression: ExpressionSpecification = [
@@ -59,6 +62,7 @@ const coverageColorExpression: ExpressionSpecification = [
 ];
 
 function colorExpressionFor(mode: MapIndicatorMode, tideBand: SignalBand): ExpressionSpecification | string {
+  if (mode === "occurrences") return ["match", ["get", "occurrenceBand"], "critical", "#e01f26", "watch", "#e0a207", "none", "#aab5ae", "#d7ded9"];
   if (mode === "tide") {
     if (tideBand === "critical") return "#0057b8";
     if (tideBand === "watch") return "#008af4";
@@ -91,9 +95,9 @@ const recifeBounds: [[number, number], [number, number]] = [
   [-34.8575593755, -7.9289950664],
 ];
 
-const recifeMaxBounds: [[number, number], [number, number]] = [
-  [recifeBounds[0][0] - 0.065, recifeBounds[0][1] - 0.055],
-  [recifeBounds[1][0] + 0.065, recifeBounds[1][1] + 0.055],
+const regionalMaxBounds: [[number, number], [number, number]] = [
+  [-47, -18],
+  [-22, 2],
 ];
 
 function geometryPositions(feature: Feature<Polygon | MultiPolygon>) {
@@ -128,6 +132,11 @@ function cameraDuration(milliseconds: number) {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : milliseconds;
 }
 
+function cameraPadding(container: HTMLDivElement | null, mode: ContextMapProps["mode"], padding: number) {
+  if (mode !== "occurrences" || !container || container.clientWidth <= 980) return padding;
+  return { top: padding, bottom: padding, left: padding, right: Math.min(470, container.clientWidth * 0.42) };
+}
+
 const contextFillOpacity: ExpressionSpecification = [
   "case",
   ["boolean", ["feature-state", "hover"], false],
@@ -146,7 +155,7 @@ function formatNumber(value: number, digits = 1) {
   }).format(value);
 }
 
-export default function InteractiveMap({ collection, selectedCode, theme, onSelect, onClearSelection, mode = "sanitation", tideBand = "stable", tideHeightMeters = null, overlay, territoryPlural = "bairros" }: ContextMapProps) {
+export default function InteractiveMap({ collection, selectedCode, theme, onSelect, onClearSelection, mode = "sanitation", tideBand = "stable", tideHeightMeters = null, overlay, territoryPlural = "bairros", focusFeature = null }: ContextMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<MapLibrePopup | null>(null);
@@ -155,6 +164,8 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   const onSelectRef = useRef(onSelect);
   const onClearSelectionRef = useRef(onClearSelection);
   const tideHeightMetersRef = useRef(tideHeightMeters);
+  const modeRef = useRef(mode);
+  const tideBandRef = useRef(tideBand);
   const labelModeRef = useRef<MapLabelMode>("all");
   const hoveredCodeRef = useRef<string | number | null>(null);
   const [ready, setReady] = useState(false);
@@ -171,6 +182,8 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
   useEffect(() => { onClearSelectionRef.current = onClearSelection; }, [onClearSelection]);
   useEffect(() => { tideHeightMetersRef.current = tideHeightMeters; }, [tideHeightMeters]);
+  useEffect(() => { modeRef.current = mode; }, [mode]);
+  useEffect(() => { tideBandRef.current = tideBand; }, [tideBand]);
   useEffect(() => { labelModeRef.current = labelMode; }, [labelMode]);
 
   useEffect(() => {
@@ -199,9 +212,9 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           style: mapStyle,
           center: [-34.936, -8.052],
           zoom: 11.1,
-          minZoom: 9.5,
+          minZoom: 6.5,
           maxZoom: 18,
-          maxBounds: recifeMaxBounds,
+          maxBounds: regionalMaxBounds,
           renderWorldCopies: false,
           attributionControl: { compact: true },
           dragRotate: false,
@@ -217,6 +230,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
       popupRef.current = popup;
 
       map.on("error", (event) => {
+        if (disposed) return;
         const sourceId = "sourceId" in event && typeof event.sourceId === "string" ? event.sourceId : "";
         if (sourceId === "basemap" || String(event.error?.message ?? "").toLowerCase().includes("tile")) {
           setBasemapWarning(true);
@@ -238,12 +252,13 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
       map.once("style.load", () => {
         if (disposed) return;
         if (loadTimeout !== null) window.clearTimeout(loadTimeout);
+        setMapError(null);
         map.addSource("neighborhoods", { type: "geojson", data: collectionRef.current, promoteId: "code" });
         map.addLayer({
           id: "neighborhood-context-fill",
           type: "fill",
           source: "neighborhoods",
-          paint: { "fill-color": coverageColorExpression, "fill-opacity": contextFillOpacity, "fill-antialias": true },
+          paint: { "fill-color": colorExpressionFor(modeRef.current, tideBandRef.current), "fill-opacity": contextFillOpacity, "fill-antialias": true },
         });
         map.addLayer({
           id: "neighborhood-borders",
@@ -256,7 +271,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           type: "fill",
           source: "neighborhoods",
           filter: ["==", ["to-string", ["get", "code"]], selectedCodeRef.current ?? "__no_selection__"],
-          paint: { "fill-color": coverageColorExpression, "fill-opacity": .74 },
+          paint: { "fill-color": colorExpressionFor(modeRef.current, tideBandRef.current), "fill-opacity": .74 },
         });
         map.addLayer({
           id: "neighborhood-selected-line",
@@ -288,6 +303,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           if (!properties) return;
           popup.setLngLat(event.lngLat).setHTML([
             `<strong>${escapeHtml(properties.name)}</strong>`,
+            ...(modeRef.current === "occurrences" ? [`<span>Atendimentos no filtro: <b>${properties.occurrenceCount === undefined ? "sem dados" : Number(properties.occurrenceCount).toLocaleString("pt-BR")}</b></span>`] : []),
             `<span>Saneamento básico: <b>${formatNumber(Number(properties.sanitationIndex))}%</b></span>`,
             `<span>Chuva acumulada (24 h): <b>${formatNumber(Number(properties.rainfall24hMm))} mm</b></span>`,
             `<span>Maré — Porto do Recife: <b>${formatNumber(tideHeightMetersRef.current ?? Number(properties.tideHeightMeters), 2)} m</b></span>`,
@@ -352,9 +368,10 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     const feature = selectedCode === null
       ? undefined
       : collectionRef.current.features.find((item) => String(item.properties.code) === selectedCode);
-    if (feature) map.fitBounds(featureBounds(feature), { padding: 76, maxZoom: 14.8, duration: cameraDuration(650) });
+    if (feature) map.fitBounds(featureBounds(feature), { padding: cameraPadding(containerRef.current, mode, 76), maxZoom: 14.8, duration: cameraDuration(650) });
+    else if (focusFeature) map.fitBounds(featureBounds(focusFeature), { padding: cameraPadding(containerRef.current, mode, 76), maxZoom: 14, duration: cameraDuration(500) });
     else if (selectedCode === null) map.fitBounds(recifeBounds, { padding: 32, maxZoom: 12, duration: cameraDuration(500) });
-  }, [ready, selectedCode]);
+  }, [ready, selectedCode, focusFeature, mode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -378,7 +395,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     const expression = colorExpressionFor(mode, tideBand);
     map.setPaintProperty("neighborhood-context-fill", "fill-color", expression);
     map.setPaintProperty("neighborhood-selected-fill", "fill-color", expression);
-  }, [mode, ready, tideBand]);
+  }, [mode, ready, tideBand, collection]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -396,11 +413,11 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   }, [labelMode, ready, showBasemap, showBoundaries]);
 
   function showOverview() {
-    mapRef.current?.fitBounds(recifeBounds, { padding: 32, maxZoom: 12, duration: cameraDuration(500) });
+    mapRef.current?.fitBounds(focusFeature ? featureBounds(focusFeature) : recifeBounds, { padding: cameraPadding(containerRef.current, mode, 32), maxZoom: 12, duration: cameraDuration(500) });
   }
 
   return (
-    <div className="interactive-map" data-testid="neighborhood-context-map" aria-busy={!ready && !mapError} aria-label={`Mapa dos indicadores padronizados dos ${territoryPlural} do Recife`}>
+    <div className="interactive-map" data-testid="neighborhood-context-map" aria-busy={!ready && !mapError} aria-label={mode === "occurrences" ? "Mapa de atendimentos por bairro no distrito" : `Mapa dos indicadores padronizados dos ${territoryPlural} do Recife`}>
       <div ref={containerRef} className="map-canvas" />
       <div className="map-controls" aria-label="Controles do mapa">
         <button type="button" onClick={() => mapRef.current?.zoomIn({ duration: cameraDuration(260) })} aria-label="Aumentar zoom" title="Aumentar zoom" disabled={!ready}><Plus size={17} /></button>

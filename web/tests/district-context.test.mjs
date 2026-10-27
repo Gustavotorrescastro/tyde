@@ -23,6 +23,19 @@ test("a malha oficial vincula os 94 bairros uma única vez aos oito distritos", 
   assert.ok(districts.metadata.membershipUrl.includes("datastore_search"));
 });
 
+test("os bairros dos distritos VII e VIII seguem a divisão publicada pela Secretaria de Saúde", () => {
+  const nameByCode = new Map(context.neighborhoods.map((item) => [item.code, item.name]));
+  const namesOf = (number) => definitions.find((item) => item.code === `DS-${number}`).neighborhoodCodes
+    .map((code) => nameByCode.get(code)).sort((left, right) => left.localeCompare(right, "pt-BR"));
+  assert.deepEqual(namesOf(7), [
+    "Alto José Bonifácio", "Alto José do Pinho", "Brejo da Guabiraba", "Brejo de Beberibe",
+    "Córrego do Jenipapo", "Guabiraba", "Macaxeira", "Mangabeira", "Morro da Conceição",
+    "Nova Descoberta", "Passarinho", "Pau Ferro", "Vasco da Gama",
+  ].sort((left, right) => left.localeCompare(right, "pt-BR")));
+  assert.deepEqual(namesOf(8), ["Cohab - Ibura de Cima", "Ibura", "Jordão"]);
+  assert.ok(districts.metadata.membershipReconciliationUrl.includes("recife.pe.gov.br"));
+});
+
 test("a agregação distrital conserva população, domicílios e registros sem duplicar bairros", () => {
   const result = aggregateDistricts(context, definitions, areaByCode).neighborhoods;
   assert.equal(result.length, 8);

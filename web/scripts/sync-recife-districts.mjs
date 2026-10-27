@@ -6,7 +6,16 @@ const GEOMETRY_URL = "https://dados.recife.pe.gov.br/dataset/09ae25d3-7330-4fff-
 const MEMBERSHIP_URL = "https://dados.recife.pe.gov.br/api/3/action/datastore_search?resource_id=d8d649d6-5bf7-44af-9686-436162766037&limit=500";
 const GEOMETRY_PAGE = "https://dados.recife.pe.gov.br/dataset/distritos-sanitarios/resource/8d43533d-100b-4de2-9b08-65703d910320";
 const MEMBERSHIP_PAGE = "https://dados.recife.pe.gov.br/dataset/distritos-sanitarios/resource/d8d649d6-5bf7-44af-9686-436162766037";
+const OFFICIAL_MEMBERSHIP_PAGE = "https://www2.recife.pe.gov.br/servico/localizacao-das-usf";
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+// A tabela CSV atribui quase todos os bairros do DS VII ao VIII e vice-versa.
+// A relação publicada pela Secretaria de Saúde e a malha GeoJSON confirmam esta correção.
+const DISTRICT_SEVEN_NAMES = new Set([
+  "alto jose bonifacio", "alto jose do pinho", "brejo da guabiraba", "brejo de beberibe",
+  "brejo do beberibe", "corrego do jenipapo", "guabiraba", "macaxeira", "mangabeira",
+  "morro da conceicao", "nova descoberta", "passarinho", "pau ferro", "vasco da gama",
+]);
+const DISTRICT_EIGHT_NAMES = new Set(["cohab", "ibura", "jordao"]);
 const ALIASES = new Map([
   ["sitio dos pintos sao bras", "sitio dos pintos"],
   ["cohab ibura de cima", "cohab"],
@@ -36,9 +45,11 @@ invariant(byName.size === 94, "nomes de bairros locais duplicados");
 const groups = new Map(ROMAN.map((_, index) => [index + 1, []]));
 const assigned = new Set();
 for (const record of membership.result.records) {
-  const district = Number(record.distrito_sanitario);
-  invariant(groups.has(district), `código distrital desconhecido: ${district}`);
   const officialName = normalize(record.bairro);
+  const district = DISTRICT_SEVEN_NAMES.has(officialName) ? 7
+    : DISTRICT_EIGHT_NAMES.has(officialName) ? 8
+      : Number(record.distrito_sanitario);
+  invariant(groups.has(district), `código distrital desconhecido: ${district}`);
   const feature = byName.get(officialName) ?? byName.get([...ALIASES].find(([, alias]) => alias === officialName)?.[0]);
   invariant(feature, `bairro sem correspondência: ${record.bairro}`);
   invariant(!assigned.has(feature.properties.code), `bairro duplicado: ${record.bairro}`);
@@ -46,6 +57,7 @@ for (const record of membership.result.records) {
   groups.get(district).push(feature);
 }
 invariant(assigned.size === 94, `somente ${assigned.size} bairros vinculados`);
+invariant(groups.get(7).length === 13 && groups.get(8).length === 3, "DS VII e VIII não correspondem à relação da Secretaria de Saúde");
 
 const features = geometry.features.map((feature) => {
   const number = Number(feature.properties?.cdistscodi);
@@ -76,6 +88,7 @@ const collection = {
     geometryPage: GEOMETRY_PAGE,
     membershipUrl: MEMBERSHIP_URL,
     membershipPage: MEMBERSHIP_PAGE,
+    membershipReconciliationUrl: OFFICIAL_MEMBERSHIP_PAGE,
     synchronizedAt: new Date().toISOString(),
     districtCount: 8,
     neighborhoodCount: 94,

@@ -59,15 +59,13 @@ test("renderiza a V2 operacional sem atribuição sintética de doença", async 
   assert.match(html, /Maré de referência/i);
   assert.match(html, /Tábua de maré/i);
   assert.match(html, /Histórico epidemiológico/i);
-  assert.match(html, /A chuva está desatualizada|Chuva atualizada/i);
-  assert.match(html, /Porto do Recife/i);
   assert.match(html, /Onde agir primeiro/i);
   assert.match(html, /Por que priorizar/i);
-  assert.match(html, /Próximos passos orientativos/i);
+  assert.doesNotMatch(html, /Próximos passos orientativos/i);
   assert.match(html, /Atualizar chuva e testar fontes/i);
   assert.match(html, /Progressão/i);
   assert.match(html, /Metas/i);
-  assert.match(visibleText, /Priorizar distritos sanitários por/i);
+  assert.doesNotMatch(visibleText, /Priorizar distritos sanitários por/i);
   assert.match(html, /Índice Tyde/i);
   assert.match(html, /Localizar território/i);
   assert.match(visibleText, /Triagem exploratória entre distritos sanitários/i);
@@ -154,7 +152,8 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(communicationPanel, /localStorage/);
   assert.match(liveMonitor, /Monitor territorial ao vivo/);
   assert.match(v2Component, /Status atualizado em:/);
-  assert.match(v2Component, /PRIORITY_STRATEGIES/);
+  assert.match(v2Component, /Índice Tyde \{item\.priorityScore\}\/100/);
+  assert.doesNotMatch(v2Component, /v2-priority-strategy|PRIORITY_STRATEGIES/);
   assert.match(v2Component, /api\/public\/\$\{territoryView/);
   assert.match(progressPanel, /selected\.epidemiology\.period\.endYear/);
   assert.match(progressPanel, /não preenche lacunas com valores simulados/i);
@@ -183,8 +182,6 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(mapComponent, /setLayoutProperty\("basemap"/);
   assert.doesNotMatch(mapComponent, /light-basemap/);
   assert.match(mapComponent, /const recifeBounds/);
-  assert.match(mapComponent, /const recifeMaxBounds/);
-  assert.match(mapComponent, /maxBounds:\s*recifeMaxBounds/);
   assert.match(mapComponent, /fitBounds\(recifeBounds/);
   assert.match(globalStyles, /\.indicator-legend/);
   assert.match(globalStyles, /\.context-metric-card/);

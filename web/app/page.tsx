@@ -19,7 +19,7 @@ import {
   Sun,
   Waves,
 } from "lucide-react";
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import InteractiveMap, { type NeighborhoodCollection } from "./components/InteractiveMap";
 import { PriorityRanking } from "./components/PriorityRanking";
 import { TydeV2 } from "./components/v2/TydeV2";
@@ -83,6 +83,7 @@ function tideTrendLabel(trend: "rising" | "falling" | "turning" | undefined) {
 }
 
 export default function NeighborhoodIndicatorsDashboard() {
+  const rainfallRequests = useRef(new Set<AbortController>());
   const [contextData, setContextData] = useState(initialContextData);
   const [appVersion, setAppVersion] = useState<AppVersion>("v2");
   const [selectedCode, setSelectedCode] = useState(defaultNeighborhood.code);
@@ -100,14 +101,16 @@ export default function NeighborhoodIndicatorsDashboard() {
   const tideSnapshot = tideAt(new Date().toISOString(), tideData.events);
 
   const refreshData = useCallback(async (force = false) => {
+    const controller = new AbortController();
+    rainfallRequests.current.add(controller);
     try {
-      const response = await fetch(`/api/live/rainfall${force ? "?refresh=1" : ""}`, { cache: "no-store" });
+      const response = await fetch(`/api/live/rainfall${force ? "?refresh=1" : ""}`, { cache: "no-store", signal: controller.signal });
       if (!response.ok) return false;
       const live = await response.json() as {
         stationCount: number;
         rainfalls: Record<string, NeighborhoodContextDataset["neighborhoods"][number]["rainfall"]>;
       };
-      if (!live.rainfalls || initialContextData.neighborhoods.some((item) => !live.rainfalls[item.code])) return false;
+      if (controller.signal.aborted || !live.rainfalls || initialContextData.neighborhoods.some((item) => !live.rainfalls[item.code])) return false;
       setContextData((current) => ({
         ...current,
         metadata: {
@@ -124,10 +127,13 @@ export default function NeighborhoodIndicatorsDashboard() {
       return true;
     } catch {
       return false;
+    } finally {
+      rainfallRequests.current.delete(controller);
     }
   }, []);
 
   useEffect(() => {
+    const requests = rainfallRequests.current;
     const initialUpdate = window.setTimeout(() => { void refreshData(); }, 0);
     const interval = window.setInterval(() => { void refreshData(); }, 5 * 60_000);
     const onVisibilityChange = () => { if (document.visibilityState === "visible") void refreshData(); };
@@ -136,6 +142,8 @@ export default function NeighborhoodIndicatorsDashboard() {
       window.clearTimeout(initialUpdate);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      for (const controller of requests) controller.abort();
+      requests.clear();
     };
   }, [refreshData]);
 

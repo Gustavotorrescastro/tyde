@@ -2,11 +2,11 @@
 
 import { Activity, Archive, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarRange, Database, Droplets, X } from "lucide-react";
 import type { NeighborhoodContext } from "../../../lib/neighborhood-context";
-import type { PriorityStrategyEntry } from "../../../lib/priority-strategies";
+import type { PriorityRankingEntry } from "../../../lib/priority-ranking";
 
 type ProgressPanelProps = {
   selected: NeighborhoodContext;
-  priority: PriorityStrategyEntry | undefined;
+  priority: PriorityRankingEntry | undefined;
   generatedAt: string;
   storedCycles: number;
   onClose: () => void;
@@ -46,7 +46,7 @@ export function ProgressPanel({ selected, priority, generatedAt, storedCycles, o
       <div className="v2-progress-summary">
         <div><small>Série disponível</small><strong>{period}</strong><span>histórico epidemiológico</span></div>
         <div><small>Variação no período</small><strong className={delta <= 0 ? "is-positive" : "is-negative"}><DeltaIcon size={17} /> {delta > 0 ? "+" : ""}{formatNumber(delta)}</strong><span>registros anuais</span></div>
-        <div><small>Posição atual</small><strong>#{priority?.position ?? "—"}</strong><span>na perspectiva escolhida</span></div>
+        <div><small>Posição atual</small><strong>#{priority?.position ?? "—"}</strong><span>no índice Tyde</span></div>
       </div>
 
       <section className="v2-history-section">
