@@ -356,6 +356,19 @@ export function TydeV2({
     }, ...current].slice(0, 40));
   }
 
+  function clearMapSelection() {
+    if (investigationOpen) {
+      setInspectedNeighborhoodCode(null);
+      return;
+    }
+    setMapSelectedCode(null);
+    const firstPriorityCode = activeRanking[0]?.code;
+    if (firstPriorityCode) {
+      setSelectedCode(firstPriorityCode);
+      setSelectedCodes((current) => ({ ...current, [territoryView]: firstPriorityCode }));
+    }
+  }
+
   function openInvestigation() {
     setActionPanelOpen(false);
     setInvestigationOpen(true);
@@ -599,7 +612,7 @@ export function TydeV2({
             selectedCode={investigationOpen ? inspectedNeighborhoodCode : mapSelectedCode}
             theme={theme}
             onSelect={(code) => investigationOpen ? setInspectedNeighborhoodCode(code) : selectNeighborhood(code, "mapa")}
-            onClearSelection={() => investigationOpen ? setInspectedNeighborhoodCode(null) : setMapSelectedCode(null)}
+            onClearSelection={clearMapSelection}
             mode={investigationOpen ? "occurrences" : indicator}
             focusFeature={investigationOpen ? selectedDistrict : null}
             tideBand={tideBandFor(currentTide)}

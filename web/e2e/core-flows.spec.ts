@@ -29,6 +29,19 @@ test("alterna a unidade territorial, busca um bairro e muda indicador e tema", a
   await expect(page.getByTestId("tyde-v2")).toHaveAttribute("data-theme", oldTheme === "light" ? "dark" : "light");
 });
 
+test("Esc volta à visão geral e mostra o distrito mais prioritário", async ({ page }) => {
+  const ranking = page.locator("#v2-priority-queue .v2-queue-list button");
+  const firstDistrict = await ranking.first().locator("strong").innerText();
+  const secondDistrict = await ranking.nth(1).locator("strong").innerText();
+
+  await ranking.nth(1).click();
+  await expect(page.locator(".v2-decision-dock h2")).toHaveText(secondDistrict);
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".v2-decision-dock h2")).toHaveText(firstDistrict);
+  await expect(ranking.first()).toHaveAttribute("aria-pressed", "true");
+});
+
 test("abre fontes e maré e mantém o endpoint da base alinhado à visualização", async ({ page }) => {
   await page.getByRole("button", { name: "Abrir conexões, fontes e limitações" }).click();
   await expect(page.getByTestId("v2-sources-sheet")).toBeVisible();
