@@ -87,3 +87,25 @@ test("rejeita ano sem base oficial na API de ocorrências", async ({ request }) 
   expect(response.status()).toBe(400);
   expect(await response.json()).toEqual({ error: "Escolha 2023 ou 2024." });
 });
+
+test("entrega atendimentos para investigar distritos", async ({ request }) => {
+  const response = await request.get("/api/public/occurrences?year=2024");
+  expect(response.status()).toBe(200);
+  const data = await response.json();
+  expect(data.year).toBe(2024);
+  expect(data.matchedRecords).toBeGreaterThan(0);
+  expect(data.records.length).toBeGreaterThan(0);
+});
+
+test("Investigar distrito abre com os dois anos carregados mesmo sem conexão com a fonte", async ({ page }) => {
+  await page.route("**/api/public/occurrences*", (route) => route.abort());
+  await page.reload();
+  await page.getByRole("button", { name: /Investigar .* por bairro e atendimentos/ }).click();
+  const panel = page.getByTestId("v2-investigation-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel.locator(".v2-investigation-summary strong").first()).not.toHaveText("0");
+  await panel.getByLabel("Ano dos atendimentos").selectOption("2023");
+  await expect(panel.locator(".v2-investigation-summary strong").first()).not.toHaveText("0");
+  await expect(panel.getByText(/Consultando a base oficial/)).toHaveCount(0);
+  await expect(panel.locator(".v2-investigation-error")).toHaveCount(0);
+});

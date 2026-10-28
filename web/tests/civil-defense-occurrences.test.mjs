@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { aggregateCivilDefenseCsv, classifyCivilDefenseRecord } from "../lib/civil-defense-occurrences.js";
 
@@ -35,4 +36,17 @@ test("rejeita arquivo com esquema diferente e mantém tipos como classificação
   assert.throws(() => aggregateCivilDefenseCsv("Bairro;Data\nBoa Viagem;2024-01-01", 2024, neighborhoods), /OCORRENCIA/);
   assert.throws(() => aggregateCivilDefenseCsv("Bairro;Ocorrencia;Data\nBoa Viagem;Alagamento;2023-01-01", 2024, neighborhoods), /não contém atendimentos de 2024/);
   assert.equal(classifyCivilDefenseRecord("demanda não classificada"), "Outros atendimentos");
+});
+
+test("cópias agregadas oficiais permitem investigar os dois anos sem a fonte online", () => {
+  for (const year of [2023, 2024]) {
+    const snapshot = JSON.parse(readFileSync(new URL(`../data/civil-defense-${year}.json`, import.meta.url), "utf8"));
+    assert.equal(snapshot.year, year);
+    assert.ok(snapshot.matchedRecords > 0);
+    assert.ok(snapshot.records.length > 0);
+    assert.equal(snapshot.records.reduce((total, record) => total + record.total, 0), snapshot.matchedRecords);
+    assert.ok(snapshot.records.every((record) => Object.values(record.categories).reduce((total, count) => total + count, 0) === record.total));
+    assert.ok(snapshot.source.name.startsWith("Cópia agregada"));
+    assert.ok(snapshot.records.every((record) => Object.keys(record).sort().join(",") === "categories,code,total"));
+  }
 });

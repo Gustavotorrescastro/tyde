@@ -42,6 +42,8 @@ O ranking é uma **triagem relativa e provisória**, não um diagnóstico, previ
 
 O saneamento é do Censo 2022 e o histórico epidemiológico cobre os conjuntos publicados de 2021 a 2025. O workflow `sync-neighborhood-data.yml` consulta diariamente as fontes oficiais, valida os 94 bairros e publica um ciclo versionado. Ele deve estar habilitado no GitHub para que o deploy incorpore os novos ciclos. A maré é calculada para o horário atual a partir da tábua oficial de 2026.
 
+A investigação dos distritos inicia com todos os bairros de 2023 e 2024 já carregados a partir das cópias agregadas em `data/civil-defense-2023.json` e `data/civil-defense-2024.json`, obtidas dos [CSVs oficiais da Defesa Civil do Recife](https://dados.recife.pe.gov.br/dataset/registro-de-atendimentos-da-defesa-civil) em 28/10/2026. A consulta online dos dois anos atualiza os dados em segundo plano, sem bloquear a abertura do painel. As cópias contêm apenas código do bairro e contagens por tipo, sem endereços ou registros individuais; o painel identifica quando usa essa cópia.
+
 ## Integrações previstas
 
 - APAC: chuva acumulada e condição hidrológica;

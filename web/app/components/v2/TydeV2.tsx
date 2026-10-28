@@ -30,7 +30,9 @@ import {
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import InteractiveMap, { type NeighborhoodCollection } from "../InteractiveMap";
 import { aggregateCivilDefenseCsv } from "../../../lib/civil-defense-occurrences.js";
-import { countForCategory, type InvestigationNeighborhood, type OccurrenceEvidence } from "./DistrictInvestigation";
+import Snapshot2023 from "../../../data/civil-defense-2023.json";
+import Snapshot2024 from "../../../data/civil-defense-2024.json";
+import { DistrictInvestigation, countForCategory, type InvestigationNeighborhood, type OccurrenceEvidence } from "./DistrictInvestigation";
 import type { MonitorEvent } from "./LiveMonitor";
 import { NeighborhoodCommand, type NeighborhoodCommandItem } from "./NeighborhoodCommand";
 import type { TideSourceDetails } from "./TidePanel";
@@ -42,8 +44,12 @@ const LiveMonitor = lazy(() => import("./LiveMonitor").then((module) => ({ defau
 const TidePanel = lazy(() => import("./TidePanel").then((module) => ({ default: module.TidePanel })));
 const ProgressPanel = lazy(() => import("./ProgressPanel").then((module) => ({ default: module.ProgressPanel })));
 const GoalsPanel = lazy(() => import("./GoalsPanel").then((module) => ({ default: module.GoalsPanel })));
-const DistrictInvestigation = lazy(() => import("./DistrictInvestigation").then((module) => ({ default: module.DistrictInvestigation })));
 const TerritorialActionsPanel = lazy(() => import("./TerritorialActionsPanel").then((module) => ({ default: module.TerritorialActionsPanel })));
+
+const occurrenceSnapshots: Record<number, OccurrenceEvidence> = {
+  2023: Snapshot2023 as OccurrenceEvidence,
+  2024: Snapshot2024 as OccurrenceEvidence,
+};
 
 export type TydeV2Theme = "light" | "dark";
 export type TydeV2Indicator = "priority" | "sanitation" | "rainfall" | "epidemiology" | "tide";
@@ -184,12 +190,11 @@ export function TydeV2({
   const [actionNeighborhoodCode, setActionNeighborhoodCode] = useState<string | null>(null);
   const [investigationYear, setInvestigationYear] = useState(2024);
   const [investigationCategory, setInvestigationCategory] = useState("all");
-  const [investigationEvidence, setInvestigationEvidence] = useState<OccurrenceEvidence | null>(null);
-  const [investigationLoading, setInvestigationLoading] = useState(false);
-  const [investigationError, setInvestigationError] = useState<string | null>(null);
+  const [investigationEvidenceByYear, setInvestigationEvidenceByYear] = useState<Record<number, OccurrenceEvidence>>(occurrenceSnapshots);
+  const investigationEvidence = investigationEvidenceByYear[investigationYear] ?? null;
   const [investigationRefresh, setInvestigationRefresh] = useState(0);
   const [inspectedNeighborhoodCode, setInspectedNeighborhoodCode] = useState<string | null>(null);
-  const importRevision = useRef(0);
+  const importedYears = useRef(new Set<number>());
   const [storedCycles, setStoredCycles] = useState(1);
   const [currentTide, setCurrentTide] = useState(tideSnapshot);
   const [refreshStatus, setRefreshStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
@@ -255,46 +260,32 @@ export function TydeV2({
   }, [contextData]);
 
   useEffect(() => {
-    if (!investigationOpen) return;
     let active = true;
-    const year = investigationYear;
-    const revision = importRevision.current;
-    const storageKey = `tyde-civil-defense-${year}`;
-    const load = async () => {
-      setInvestigationEvidence(null);
-      setInvestigationLoading(true);
-      setInvestigationError(null);
-      try {
-        const response = await fetch(`/api/public/occurrences?year=${year}`);
-        if (!response.ok) throw new Error("Fonte oficial indisponível");
-        const payload = await response.json() as OccurrenceEvidence;
-        if (active && revision === importRevision.current) {
-          setInvestigationEvidence(payload);
-          try { window.localStorage.setItem(storageKey, JSON.stringify(payload)); }
-          catch { /* O cache no navegador é opcional. */ }
-        }
-      } catch {
-        if (!active || revision !== importRevision.current) return;
-        let savedEvidence: OccurrenceEvidence | null = null;
+    for (const year of [2023, 2024]) {
+      if (investigationRefresh === 0) {
         try {
-          const saved = window.localStorage.getItem(storageKey);
-          if (saved) savedEvidence = JSON.parse(saved) as OccurrenceEvidence;
-        } catch { /* O cache no navegador é opcional. */ }
-        if (savedEvidence?.year === year && Array.isArray(savedEvidence.records)) {
-          setInvestigationEvidence(savedEvidence);
-          setInvestigationError(savedEvidence.source?.name?.startsWith("CSV importado")
-            ? "A fonte online não respondeu; exibindo o CSV importado neste navegador."
-            : "A fonte online não respondeu; exibindo a última consulta salva neste navegador.");
-        } else {
-          setInvestigationError("A fonte online não respondeu. Importe o CSV oficial para investigar os bairros agora.");
-        }
-      } finally {
-        if (active && revision === importRevision.current) setInvestigationLoading(false);
+          const saved = window.localStorage.getItem(`tyde-civil-defense-${year}`);
+          const imported = saved ? JSON.parse(saved) as OccurrenceEvidence : null;
+          if (imported?.year === year && Array.isArray(imported.records) && imported.source?.name?.startsWith("CSV importado")) {
+            importedYears.current.add(year);
+            window.setTimeout(() => {
+              if (active && importedYears.current.has(year)) setInvestigationEvidenceByYear((current) => ({ ...current, [year]: imported }));
+            }, 0);
+          }
+        } catch { /* A cópia oficial agregada já está disponível. */ }
       }
-    };
-    void load();
+      void (async () => {
+        try {
+          const response = await fetch(`/api/public/occurrences?year=${year}`);
+          if (!response.ok) return;
+          const payload = await response.json() as OccurrenceEvidence;
+          if (!active || importedYears.current.has(year) || payload.year !== year || !Array.isArray(payload.records)) return;
+          setInvestigationEvidenceByYear((current) => ({ ...current, [year]: payload }));
+        } catch { /* A cópia oficial agregada continua disponível sem conexão. */ }
+      })();
+    }
     return () => { active = false; };
-  }, [investigationOpen, investigationYear, investigationRefresh]);
+  }, [investigationRefresh]);
 
   const priorityByCode = useMemo(() => new Map(activeRanking.map((item) => [item.code, item])), [activeRanking]);
 
@@ -414,10 +405,8 @@ export function TydeV2({
       },
     };
     window.localStorage.setItem(`tyde-civil-defense-${year}`, JSON.stringify(imported));
-    importRevision.current += 1;
-    setInvestigationEvidence(imported);
-    setInvestigationError(null);
-    setInvestigationLoading(false);
+    importedYears.current.add(year);
+    setInvestigationEvidenceByYear((current) => ({ ...current, [year]: imported }));
   }
 
   const selectedDistrict = territoryView === "district" ? districtGeography.features.find((feature) => feature.properties.code === selected?.code) : null;
@@ -644,8 +633,6 @@ export function TydeV2({
               districtName={selected.name}
               neighborhoods={investigationNeighborhoods}
               evidence={investigationEvidence}
-              loading={investigationLoading}
-              error={investigationError}
               year={investigationYear}
               category={investigationCategory}
               selectedCode={inspectedNeighborhoodCode}
@@ -653,9 +640,8 @@ export function TydeV2({
               onCategoryChange={setInvestigationCategory}
               onSelect={setInspectedNeighborhoodCode}
               onCreateAction={(code) => openActionPanel(code)}
-              onRetry={() => setInvestigationRefresh((value) => value + 1)}
               onImport={importOccurrenceCsv}
-              onClearImport={() => { importRevision.current += 1; window.localStorage.removeItem(`tyde-civil-defense-${investigationYear}`); setInvestigationEvidence(null); setInvestigationRefresh((value) => value + 1); }}
+              onClearImport={() => { importedYears.current.delete(investigationYear); window.localStorage.removeItem(`tyde-civil-defense-${investigationYear}`); setInvestigationEvidenceByYear((current) => ({ ...current, [investigationYear]: occurrenceSnapshots[investigationYear] })); setInvestigationRefresh((value) => value + 1); }}
               onClose={() => { setInvestigationOpen(false); setInspectedNeighborhoodCode(null); }}
             /> : null}
             {communicationOpen ? <CommunicationPanel open neighborhoods={contextData.neighborhoods} defaultNeighborhood={territoryView === "neighborhood" ? selected.name : contextData.neighborhoods.find((item) => item.code === firstDistrictNeighborhood)?.name ?? ""} onClose={() => setCommunicationOpen(false)} /> : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowUpRight, FileUp, MapPinned, RefreshCw, X } from "lucide-react";
+import { ArrowUpRight, FileUp, MapPinned, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CIVIL_DEFENSE_CATEGORIES } from "../../../lib/civil-defense-occurrences.js";
 
@@ -31,8 +31,6 @@ type Props = {
   districtName: string;
   neighborhoods: InvestigationNeighborhood[];
   evidence: OccurrenceEvidence | null;
-  loading: boolean;
-  error: string | null;
   year: number;
   category: string;
   selectedCode: string | null;
@@ -40,7 +38,6 @@ type Props = {
   onCategoryChange: (category: string) => void;
   onSelect: (code: string) => void;
   onCreateAction: (code: string) => void;
-  onRetry: () => void;
   onImport: (file: File) => Promise<void>;
   onClearImport: () => void;
   onClose: () => void;
@@ -55,7 +52,7 @@ function formatConsultationDate(value: string) {
   return Number.isNaN(date.getTime()) ? "data não identificada" : date.toLocaleString("pt-BR");
 }
 
-export function DistrictInvestigation({ districtName, neighborhoods, evidence, loading, error, year, category, selectedCode, onYearChange, onCategoryChange, onSelect, onCreateAction, onRetry, onImport, onClearImport, onClose }: Props) {
+export function DistrictInvestigation({ districtName, neighborhoods, evidence, year, category, selectedCode, onYearChange, onCategoryChange, onSelect, onCreateAction, onImport, onClearImport, onClose }: Props) {
   const [importError, setImportError] = useState<string | null>(null);
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
@@ -91,8 +88,6 @@ export function DistrictInvestigation({ districtName, neighborhoods, evidence, l
       <label>Ano<select value={year} onChange={(event) => onYearChange(Number(event.target.value))} aria-label="Ano dos atendimentos"><option value={2024}>2024</option><option value={2023}>2023</option></select></label>
       <label>Tipo<select value={category} onChange={(event) => onCategoryChange(event.target.value)} aria-label="Tipo de atendimento"><option value="all">Todos os atendimentos</option>{CIVIL_DEFENSE_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
     </div>
-    {loading ? <p className="v2-investigation-message" role="status"><RefreshCw size={15} className="is-spinning" /> Consultando a base oficial de {year}…</p> : null}
-    {error ? <div className="v2-investigation-error" role="alert"><AlertTriangle size={16} /><span>{error}</span><button type="button" onClick={onRetry}>Tentar novamente</button></div> : null}
     <div className="v2-investigation-import"><FileUp size={15} /><span>Tem o CSV oficial de {year}?</span><label>Importar arquivo<input type="file" accept=".csv,text/csv" aria-label={`Importar CSV de atendimentos de ${year}`} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); event.target.value = ""; }} /></label></div>
     {evidence?.year === year && evidence.source.name.startsWith("CSV importado") ? <button type="button" className="v2-investigation-clear" onClick={onClearImport}>Remover importação local</button> : null}
     {importError ? <p className="v2-investigation-import-error" role="alert">{importError}</p> : null}
@@ -101,7 +96,7 @@ export function DistrictInvestigation({ districtName, neighborhoods, evidence, l
       <div className="v2-investigation-list-heading"><strong>Bairros do distrito</strong><span>Registros · prioridade Tyde</span></div>
       <div className="v2-investigation-list">{rows.map((item) => <button type="button" key={item.code} className={item.code === selectedCode ? "active" : ""} onClick={() => onSelect(item.code)} aria-pressed={item.code === selectedCode} data-testid={`v2-investigation-neighborhood-${item.code}`}><span><strong>{item.name}</strong><small>#{item.priorityPosition} na fila de bairros · índice {item.priorityScore}/100</small></span><b>{formatNumber(item.count)}</b></button>)}</div>
       {selected ? <div className="v2-investigation-detail"><strong>{selected.name}</strong><span>{formatNumber(selected.count)} registros em {year} · {selected.population2022 ? formatNumber(selected.count / selected.population2022 * 10_000) : "—"} por 10 mil habitantes</span><small>Saneamento: {selected.sanitationIndex.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% · chuva atual em 24 h: {selected.rainfall24hMm.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mm. Períodos diferentes; esta comparação não estabelece causalidade.</small><button type="button" className="v2-investigation-action-link" onClick={() => onCreateAction(selected.code)}>Registrar ação neste bairro <ArrowUpRight size={12} /></button></div> : null}
-    </> : <div className="v2-investigation-empty">{loading ? "" : "Nenhum registro carregado para este ano. Consulte a fonte ou importe o CSV oficial."}</div>}
-    <footer><a href={sourceUrl} target="_blank" rel="noreferrer">Fonte: Defesa Civil do Recife <ArrowUpRight size={12} /></a>{evidence?.year === year ? <span>{evidence.source.name.startsWith("CSV importado") ? "CSV importado localmente" : "Base oficial consultada pela Tyde"} em {formatConsultationDate(evidence.source.importedAt)} · Último registro com bairro reconhecido: {evidence.lastRecordDate ? new Date(`${evidence.lastRecordDate}T12:00:00`).toLocaleDateString("pt-BR") : "data não identificada"} · {formatNumber(evidence.unmatchedRecords)} linhas sem bairro compatível.</span> : <span>Dados históricos por bairro informado no registro.</span>}<small>O arquivo não traz coordenadas; as cores representam contagens por bairro. Tipos agrupados por palavras-chave; os registros não alteram o índice Tyde.</small></footer>
+    </> : <div className="v2-investigation-empty">Nenhum registro carregado para este ano. Consulte a fonte ou importe o CSV oficial.</div>}
+    <footer><a href={sourceUrl} target="_blank" rel="noreferrer">Fonte: Defesa Civil do Recife <ArrowUpRight size={12} /></a>{evidence?.year === year ? <span>{evidence.source.name.startsWith("CSV importado") ? "CSV importado localmente" : evidence.source.name.startsWith("Cópia agregada") ? "Cópia agregada da base oficial" : "Base oficial consultada pela Tyde"} em {formatConsultationDate(evidence.source.importedAt)} · Último registro com bairro reconhecido: {evidence.lastRecordDate ? new Date(`${evidence.lastRecordDate}T12:00:00`).toLocaleDateString("pt-BR") : "data não identificada"} · {formatNumber(evidence.unmatchedRecords)} linhas sem bairro compatível.</span> : <span>Dados históricos por bairro informado no registro.</span>}<small>O arquivo não traz coordenadas; as cores representam contagens por bairro. Tipos agrupados por palavras-chave; os registros não alteram o índice Tyde.</small></footer>
   </aside>;
 }
