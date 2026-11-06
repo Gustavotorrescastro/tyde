@@ -225,7 +225,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
         return;
       }
       map.touchZoomRotate.disableRotation();
-      const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 12 });
+      const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 16, maxWidth: "min(340px, calc(100vw - 32px))" });
       mapRef.current = map;
       popupRef.current = popup;
 
@@ -285,7 +285,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           type: "symbol",
           source: "neighborhoods",
           minzoom: 10.5,
-          layout: { "text-field": ["coalesce", ["get", "name"], ""], "text-font": ["Open Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 10.5, 8, 14, 11], "text-max-width": 9, "text-allow-overlap": false },
+          layout: { "text-field": ["coalesce", ["get", "name"], ""], "text-font": ["Open Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 10.5, 11, 14, 14], "text-max-width": 12, "text-allow-overlap": false },
           paint: { "text-color": "#EAF8FF", "text-halo-color": "rgba(4,13,24,.96)", "text-halo-width": 1.4 },
         });
 

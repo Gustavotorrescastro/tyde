@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowUpRight,
+  BookOpen,
   Braces,
   CalendarRange,
   ClipboardList,
@@ -13,6 +14,7 @@ import {
   Download,
   ExternalLink,
   FileClock,
+  History,
   ListFilter,
   MapPinned,
   Moon,
@@ -38,6 +40,9 @@ import { NeighborhoodCommand, type NeighborhoodCommandItem } from "./Neighborhoo
 import type { TideSourceDetails } from "./TidePanel";
 import { tideAt, type NeighborhoodContextDataset, type TideEvent, type TideSnapshot } from "../../../lib/neighborhood-context";
 import type { PriorityRankingEntry } from "../../../lib/priority-ranking.js";
+import { HelpButton } from "./HelpButton";
+import { PriorityDrawer } from "./PriorityDrawer";
+import { DashboardTutorial } from "./DashboardTutorial";
 
 const CommunicationPanel = lazy(() => import("./CommunicationPanel").then((module) => ({ default: module.CommunicationPanel })));
 const LiveMonitor = lazy(() => import("./LiveMonitor").then((module) => ({ default: module.LiveMonitor })));
@@ -78,12 +83,12 @@ export type TydeV2Props = {
   initialTheme?: TydeV2Theme;
 };
 
-const INDICATORS: Array<{ id: TydeV2Indicator; label: string; railLabel: string; icon: typeof Activity; description: string }> = [
-  { id: "priority", label: "Prioridade de atenção", railLabel: "Prioridade", icon: ShieldCheck, description: "Síntese relativa para ordenar a atenção" },
-  { id: "sanitation", label: "Cobertura de saneamento", railLabel: "Saneamento", icon: Droplets, description: "Água, esgoto e coleta domiciliar" },
-  { id: "rainfall", label: "Chuva acumulada em 24 h", railLabel: "Chuva", icon: CloudRain, description: "Snapshot interpolado entre estações" },
-  { id: "epidemiology", label: "Histórico epidemiológico", railLabel: "Histórico", icon: Activity, description: "Registros agregados de 2021 a 2025" },
-  { id: "tide", label: "Tábua de maré", railLabel: "Maré", icon: Waves, description: "Referência municipal do Porto do Recife" },
+const INDICATORS: Array<{ id: TydeV2Indicator; label: string; railLabel: string; icon: typeof Activity; description: string; help: string }> = [
+  { id: "priority", label: "Prioridade de atenção", railLabel: "Prioridade", icon: ShieldCheck, description: "Síntese relativa para ordenar a atenção", help: "Compare os territórios pelo Índice Tyde, que reúne saneamento, chuva e histórico epidemiológico. A ordem orienta a atenção relativa e não representa um alerta oficial." },
+  { id: "sanitation", label: "Cobertura de saneamento", railLabel: "Saneamento", icon: Droplets, description: "Água, esgoto e coleta domiciliar", help: "Consulte a cobertura de água, esgoto e coleta domiciliar a partir do Censo 2022. Use a camada para comparar a infraestrutura dos territórios." },
+  { id: "rainfall", label: "Chuva acumulada em 24 h", railLabel: "Chuva", icon: CloudRain, description: "Chuva estimada a partir das estações", help: "Veja a chuva acumulada em 24 horas, estimada a partir das estações. Confira a data da leitura em Fontes: o último valor disponível pode estar desatualizado." },
+  { id: "epidemiology", label: "Histórico epidemiológico", railLabel: "Histórico", icon: History, description: "Registros agregados de 2021 a 2025", help: "Compare registros históricos de dengue, chikungunya e zika entre 2021 e 2025. As contagens são agregadas por território e não indicam risco epidemiológico atual." },
+  { id: "tide", label: "Tábua de maré", railLabel: "Maré", icon: Waves, description: "Referência municipal do Porto do Recife", help: "Consulte a altura estimada, a tendência e os horários de preamar e baixa-mar. A referência do Porto do Recife é a mesma para toda a cidade. Abra a tábua completa pelo cartão de maré." },
 ];
 
 const INDICATOR_LEGENDS: Record<TydeV2Indicator, [string, string, string]> = {
@@ -179,6 +184,8 @@ export function TydeV2({
   const [indicator, setIndicator] = useState<TydeV2Indicator>("priority");
   const [query, setQuery] = useState("");
   const [queueOpen, setQueueOpen] = useState(true);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const queueTriggerRef = useRef<HTMLButtonElement>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [communicationOpen, setCommunicationOpen] = useState(false);
   const [monitorOpen, setMonitorOpen] = useState(false);
@@ -385,6 +392,18 @@ export function TydeV2({
     setGoalsOpen(false);
   }
 
+  function openTutorial() {
+    setSourcesOpen(false);
+    setInvestigationOpen(false);
+    setActionPanelOpen(false);
+    setCommunicationOpen(false);
+    setMonitorOpen(false);
+    setTideOpen(false);
+    setProgressOpen(false);
+    setGoalsOpen(false);
+    setTutorialOpen(true);
+  }
+
   async function importOccurrenceCsv(file: File) {
     const year = investigationYear;
     if (file.size > 30_000_000) throw new Error("O CSV deve ter até 30 MB.");
@@ -572,30 +591,56 @@ export function TydeV2({
         </div>
         <NeighborhoodCommand key={territoryView} items={territoryCommands} selectedCode={selected.code} scope={territoryView} onSelect={(code) => selectNeighborhood(code, "busca")} />
         <div className="v2-command-actions">
+          <button type="button" className="v2-tutorial-trigger" onClick={openTutorial} aria-label="Abrir tutorial" data-testid="v2-tutorial-trigger"><BookOpen size={18} /><span>Tutorial</span></button>
           <button type="button" className="v2-square-button" onClick={() => refreshSources()} disabled={refreshStatus === "loading"} aria-label="Atualizar chuva e testar fontes" title="Atualizar chuva e testar fontes" data-testid="v2-refresh-sources"><RefreshCw size={18} className={refreshStatus === "loading" ? "is-spinning" : ""} /></button>
           <button type="button" className="v2-square-button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Ativar tema ${theme === "light" ? "escuro" : "claro"}`} title={`Tema ${theme === "light" ? "escuro" : "claro"}`} data-testid="v2-theme-toggle">{theme === "light" ? <Moon size={18} /> : <Sun size={18} />}</button>
         </div>
       </header>
 
       <div className="v2-situation-room">
-        <nav className="v2-mode-rail" aria-label="Indicador exibido no mapa">
+        <nav className="v2-mode-rail" aria-label="Camadas do mapa e gestão territorial">
           <span className="v2-rail-caption">Camadas</span>
-          <div className="v2-rail-layer-list">{INDICATORS.map((item) => {
+          <div className="v2-rail-layer-list">{INDICATORS.filter((item) => item.id !== "epidemiology").map((item) => {
             const Icon = item.icon;
-            return <button key={item.id} type="button" className={indicator === item.id ? "active" : ""} data-indicator={item.id} onClick={() => setIndicator(item.id)} aria-pressed={indicator === item.id} title={item.label} data-testid={`v2-indicator-${item.id}`}><Icon size={19} /><span>{item.railLabel}</span></button>;
+            return <HelpButton helpTitle={item.label} explanation={item.help} key={item.id} type="button" className={indicator === item.id ? "active" : ""} data-indicator={item.id} onClick={() => setIndicator(item.id)} aria-pressed={indicator === item.id} data-testid={`v2-indicator-${item.id}`}><Icon size={19} /><span>{item.railLabel}</span></HelpButton>;
           })}</div>
           <span className="v2-rail-section-label">Gestão</span>
           <div className="v2-rail-tool-list">
-            <button type="button" className={actionPanelOpen ? "active" : ""} onClick={() => actionPanelOpen ? setActionPanelOpen(false) : openActionPanel()} aria-pressed={actionPanelOpen} title="Ações territoriais" data-testid="v2-actions-trigger"><ClipboardList size={18} /><span>Ações</span></button>
-            <button type="button" className={progressOpen ? "active" : ""} onClick={() => { setActionPanelOpen(false); setProgressOpen((current) => !current); setGoalsOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={progressOpen} title={`Progressão dos ${territoryPlural}`} data-testid="v2-progress-trigger"><CalendarRange size={18} /><span>Progressão</span></button>
-            <button type="button" className={goalsOpen ? "active" : ""} onClick={() => { setActionPanelOpen(false); setGoalsOpen((current) => !current); setProgressOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={goalsOpen} title={`Metas do ${territorySingular}`} data-testid="v2-goals-trigger"><Target size={18} /><span>Metas</span></button>
-            <button type="button" className={`v2-rail-monitor ${monitorOpen ? "active" : ""}`} onClick={() => { setActionPanelOpen(false); setMonitorOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={monitorOpen} title="Monitor territorial"><SquareTerminal size={18} /><span>Monitor</span></button>
-            <button type="button" className={`v2-rail-communication ${communicationOpen ? "active" : ""}`} onClick={() => { setActionPanelOpen(false); setCommunicationOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setMonitorOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={communicationOpen} title="Comunicação operacional"><RadioTower size={18} /><span>Comunicação</span></button>
-            <button type="button" className="v2-rail-source" onClick={() => { openSources(); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); }} aria-label="Abrir conexões, fontes e limitações" title="Conexões de dados"><Database size={18} /><span>Fontes</span></button>
+            <HelpButton helpTitle="Ações territoriais" explanation="Registre ações por distrito e bairro, com responsável, prazo e situação. Os registros ficam salvos neste navegador." type="button" className={actionPanelOpen ? "active" : ""} onClick={() => actionPanelOpen ? setActionPanelOpen(false) : openActionPanel()} aria-pressed={actionPanelOpen} data-testid="v2-actions-trigger"><ClipboardList size={18} /><span>Ações</span></HelpButton>
+            <HelpButton helpTitle="Progressão territorial" explanation="Compare os ciclos de dados disponíveis para acompanhar a evolução dos indicadores do território selecionado." type="button" className={progressOpen ? "active" : ""} onClick={() => { setActionPanelOpen(false); setProgressOpen((current) => !current); setGoalsOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={progressOpen} data-testid="v2-progress-trigger"><CalendarRange size={18} /><span>Progressão</span></HelpButton>
+            <HelpButton helpTitle="Metas territoriais" explanation="Defina metas para os indicadores do território selecionado e acompanhe seus objetivos neste navegador." type="button" className={goalsOpen ? "active" : ""} onClick={() => { setActionPanelOpen(false); setGoalsOpen((current) => !current); setProgressOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={goalsOpen} data-testid="v2-goals-trigger"><Target size={18} /><span>Metas</span></HelpButton>
+            <HelpButton type="button" helpTitle="Histórico epidemiológico" explanation={INDICATORS.find((item) => item.id === "epidemiology")!.help} className={indicator === "epidemiology" ? "active" : ""} data-indicator="epidemiology" onClick={() => setIndicator("epidemiology")} aria-pressed={indicator === "epidemiology"} data-testid="v2-indicator-epidemiology"><History size={19} /><span>Histórico</span></HelpButton>
+            <HelpButton helpTitle="Monitor territorial" explanation="Consulte as atualizações de dados e as seleções recentes de territórios durante o uso do painel." type="button" className={`v2-rail-monitor ${monitorOpen ? "active" : ""}`} onClick={() => { setActionPanelOpen(false); setMonitorOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={monitorOpen}><SquareTerminal size={18} /><span>Monitor</span></HelpButton>
+            <HelpButton helpTitle="Comunicação operacional" explanation="Organize locais de apoio e contatos das equipes para o acompanhamento territorial. As informações cadastradas ficam salvas neste navegador." type="button" className={`v2-rail-communication ${communicationOpen ? "active" : ""}`} onClick={() => { setActionPanelOpen(false); setCommunicationOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setMonitorOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={communicationOpen}><RadioTower size={18} /><span>Comunicação</span></HelpButton>
+            <HelpButton helpTitle="Fontes e limitações" explanation="Confira a origem, a data de referência e as limitações dos indicadores. Teste as conexões e baixe a base territorial consolidada." type="button" className="v2-rail-source" onClick={() => { openSources(); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); }} aria-label="Abrir conexões, fontes e limitações"><Database size={18} /><span>Fontes</span></HelpButton>
           </div>
         </nav>
 
-        <section className="v2-map-stage" aria-label="Mapa operacional do Recife">
+        <section className="v2-decision-dock" aria-label={`Por que priorizar ${selected.name}`} aria-live="polite">
+          <header className="v2-dashboard-heading"><div><span>Visão do território selecionado</span><h3>Painel de prioridades</h3></div><span className="v2-selected-badge"><MapPinned size={14} />{selected.name}</span>
+            <div className="v2-priority-toolbar" aria-label="Controles de prioridade territorial">
+              <div className="v2-territory-switch" role="group" aria-label="Unidade territorial da visualização">
+                <button type="button" className={territoryView === "district" ? "active" : ""} onClick={() => switchTerritoryView("district")} aria-pressed={territoryView === "district"} data-testid="v2-view-district">Distritos</button>
+                <button type="button" className={territoryView === "neighborhood" ? "active" : ""} onClick={() => switchTerritoryView("neighborhood")} aria-pressed={territoryView === "neighborhood"} data-testid="v2-view-neighborhood">Bairros</button>
+              </div>
+              <button ref={queueTriggerRef} type="button" className="v2-queue-trigger" aria-label="Alternar fila de prioridade" onClick={() => { setActionPanelOpen(false); setQueueOpen(!queueOpen); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-expanded={queueOpen} aria-controls="v2-priority-queue"><ListFilter size={17} /><span>Fila de prioridade</span><b>{activeRanking.length}</b></button>
+            </div>
+          </header>
+          <div className="v2-dashboard-cards">
+            <div className="v2-territory-identity">
+              <span className={`v2-score ${priorityTone(selectedPriority)}`}>{selectedPriority?.priorityScore ?? "—"}</span>
+              <div><small>Índice Tyde · {selectedPriority?.priorityScore ?? "—"}/100</small><h2>{selected.name}</h2><p>{priorityLabel(selectedPriority)} · #{selectedPriority?.position ?? "—"} de {activeRanking.length}{territoryView === "district" ? ` · ${districtNeighborhoodCodes.length} bairros` : ""}</p>{firstDistrictNeighborhood ? <button type="button" className="v2-district-drilldown" aria-label={`Investigar ${selected.name} por bairro e atendimentos`} onClick={openInvestigation}>Investigar distrito <ArrowUpRight size={12} /></button> : null}</div>
+            </div>
+            <div className="v2-dock-metrics">
+              <div className="v2-metric-item is-sanitation"><span className="v2-metric-icon"><Droplets size={19} /></span><span className="v2-metric-copy"><small>Saneamento</small><strong>{formatNumber(selected.sanitation.index, 1)}<em>%</em></strong></span></div>
+              <div className="v2-metric-item is-rainfall"><span className="v2-metric-icon"><CloudRain size={19} /></span><span className="v2-metric-copy"><small>Chuva em 24 h</small><strong>{formatNumber(selected.rainfall.rainfall24hMm, 1)} <em>mm</em></strong></span></div>
+              <div className="v2-metric-item is-epidemiology"><span className="v2-metric-icon"><History size={19} /></span><span className="v2-metric-copy"><small>Histórico epidemiológico</small><strong>{formatNumber(selected.epidemiology.totalRecords)}</strong></span></div>
+              <button type="button" className="v2-metric-item v2-tide-shortcut" onClick={() => { setActionPanelOpen(false); setTideOpen(true); setQueueOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-label="Abrir tábua de maré"><span className="v2-metric-icon"><Waves size={19} /></span><span className="v2-metric-copy"><small>Maré de referência</small><strong>{currentTide ? `${formatNumber(currentTide.heightMeters, 2)} m` : "N/D"}</strong><em>{currentTide ? trendLabel(currentTide.trend) : "Ver tábua"}</em></span><ArrowUpRight size={13} /></button>
+            </div>
+          </div>
+        </section>
+
+        <section className={`v2-map-stage ${queueOpen ? "has-queue" : ""}`} aria-label="Mapa operacional do Recife">
           <InteractiveMap
             collection={investigationOpen ? investigationMapCollection : mapCollection}
             selectedCode={investigationOpen ? inspectedNeighborhoodCode : mapSelectedCode}
@@ -610,23 +655,14 @@ export function TydeV2({
             territoryPlural={investigationOpen ? "bairros do distrito" : territoryPlural}
           />
 
-          <div className="v2-priority-toolbar" aria-label="Controles de prioridade territorial">
-            <div className="v2-territory-switch" role="group" aria-label="Unidade territorial da visualização">
-              <button type="button" className={territoryView === "district" ? "active" : ""} onClick={() => switchTerritoryView("district")} aria-pressed={territoryView === "district"} data-testid="v2-view-district">Distritos</button>
-              <button type="button" className={territoryView === "neighborhood" ? "active" : ""} onClick={() => switchTerritoryView("neighborhood")} aria-pressed={territoryView === "neighborhood"} data-testid="v2-view-neighborhood">Bairros</button>
-            </div>
-            <button type="button" className="v2-queue-trigger" onClick={() => { setActionPanelOpen(false); setQueueOpen(!queueOpen); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-expanded={queueOpen} aria-controls="v2-priority-queue"><ListFilter size={17} /><span>Fila de prioridade</span><b>{activeRanking.length}</b></button>
-          </div>
-
-          <aside id="v2-priority-queue" className={`v2-priority-drawer ${queueOpen ? "is-open" : ""}`} aria-label="Onde agir primeiro" aria-hidden={!queueOpen}>
-            <header><div><span>Triagem operacional</span><h2>Onde agir primeiro</h2></div><button type="button" onClick={() => setQueueOpen(false)} aria-label="Fechar fila de prioridade"><X size={17} /></button></header>
+          <PriorityDrawer open={queueOpen} onClose={() => { setQueueOpen(false); queueTriggerRef.current?.focus(); }}>
             <label className="v2-queue-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar no ranking" aria-label={`Buscar ${territorySingular} no ranking`} data-testid="v2-ranking-search" /></label>
             <div className="v2-queue-list" role="list">
               {filteredRanking.map((item) => <button type="button" key={item.code} className={item.code === selected.code ? "active" : ""} onClick={() => selectNeighborhood(item.code, "ranking")} aria-pressed={item.code === selected.code} data-testid={`v2-ranking-item-${item.code}`}><b>#{String(item.position).padStart(2, "0")}</b><span><strong>{item.name}</strong><small>Índice Tyde {item.priorityScore}/100</small></span><em>{item.priorityScore}</em></button>)}
               {!filteredRanking.length ? <p className="v2-empty">Nenhum {territorySingular} encontrado.</p> : null}
             </div>
             <p className="v2-queue-note"><AlertTriangle size={13} /> Triagem exploratória entre {territoryPlural}. Indicadores e pesos aguardam validação; não substitui risco nem alerta oficial.</p>
-          </aside>
+          </PriorityDrawer>
 
           <Suspense fallback={null}>
             {investigationOpen ? <DistrictInvestigation
@@ -652,20 +688,9 @@ export function TydeV2({
             {actionPanelOpen ? <TerritorialActionsPanel key={`${actionScopeDistrictCode ?? "recife"}-${actionNeighborhoodCode ?? ""}`} districts={actionDistricts} neighborhoods={actionNeighborhoods} scopeDistrictCode={actionScopeDistrictCode} initialNeighborhoodCode={actionNeighborhoodCode} onChanged={(message, districtCode) => setMonitorEvents((current) => [{ id: `action-${Date.now()}-${Math.random()}`, time: new Date().toISOString(), region: actionDistricts.find((item) => item.code === districtCode)?.name ?? "Recife", message }, ...current].slice(0, 40))} onClose={() => setActionPanelOpen(false)} /> : null}
           </Suspense>
         </section>
-
-        <section className="v2-decision-dock" aria-label={`Por que priorizar ${selected.name}`} aria-live="polite">
-          <div className="v2-territory-identity">
-            <span className={`v2-score ${priorityTone(selectedPriority)}`}>{selectedPriority?.priorityScore ?? "—"}</span>
-            <div><small>Por que priorizar</small><h2>{selected.name}</h2><p>{priorityLabel(selectedPriority)} · #{selectedPriority?.position ?? "—"} de {activeRanking.length}{territoryView === "district" ? ` · ${districtNeighborhoodCodes.length} bairros` : ""}</p>{firstDistrictNeighborhood ? <button type="button" className="v2-district-drilldown" aria-label={`Investigar ${selected.name} por bairro e atendimentos`} onClick={openInvestigation}>Investigar distrito <ArrowUpRight size={12} /></button> : null}</div>
-          </div>
-          <div className="v2-dock-metrics">
-            <div className="v2-metric-item is-sanitation"><span className="v2-metric-icon"><Droplets size={15} /></span><span className="v2-metric-copy"><small>Saneamento</small><strong>{formatNumber(selected.sanitation.index, 1)}<em>%</em></strong></span></div>
-            <div className="v2-metric-item is-rainfall"><span className="v2-metric-icon"><CloudRain size={15} /></span><span className="v2-metric-copy"><small>Chuva em 24 h</small><strong>{formatNumber(selected.rainfall.rainfall24hMm, 1)} <em>mm</em></strong></span></div>
-            <div className="v2-metric-item is-epidemiology"><span className="v2-metric-icon"><Activity size={15} /></span><span className="v2-metric-copy"><small>Histórico epidemiológico</small><strong>{formatNumber(selected.epidemiology.totalRecords)}</strong></span></div>
-            <button type="button" className="v2-metric-item v2-tide-shortcut" onClick={() => { setActionPanelOpen(false); setTideOpen(true); setQueueOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setProgressOpen(false); setGoalsOpen(false); }} aria-label="Abrir tábua de maré"><span className="v2-metric-icon"><Waves size={15} /></span><span className="v2-metric-copy"><small>Maré de referência</small><strong>{currentTide ? `${formatNumber(currentTide.heightMeters, 2)} m` : "N/D"}</strong><em>{currentTide ? trendLabel(currentTide.trend) : "Ver tábua"}</em></span><ArrowUpRight size={13} /></button>
-          </div>
-        </section>
       </div>
+
+      {tutorialOpen ? <DashboardTutorial onClose={() => setTutorialOpen(false)} /> : null}
 
       {sourcesOpen ? <div className="v2-provenance-layer">
         <button type="button" className="v2-provenance-backdrop" onClick={() => setSourcesOpen(false)} aria-label="Fechar fontes e limitações" />

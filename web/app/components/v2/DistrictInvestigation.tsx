@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowUpRight, FileUp, MapPinned, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, FileUp, GripHorizontal, MapPinned, RotateCcw, X } from "lucide-react";
+import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CIVIL_DEFENSE_CATEGORIES } from "../../../lib/civil-defense-occurrences.js";
 
 export type OccurrenceEvidence = {
@@ -54,8 +54,12 @@ function formatConsultationDate(value: string) {
 
 export function DistrictInvestigation({ districtName, neighborhoods, evidence, year, category, selectedCode, onYearChange, onCategoryChange, onSelect, onCreateAction, onImport, onClearImport, onClose }: Props) {
   const [importError, setImportError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const dragRef = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const [position, setPosition] = useState({ x: 16, y: 16 });
+  const [dragging, setDragging] = useState(false);
   useEffect(() => {
-    function closeOnEscape(event: KeyboardEvent) {
+    function closeOnEscape(event: globalThis.KeyboardEvent) {
       if (event.key !== "Escape" || document.querySelector(".v2-provenance-layer")) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -64,6 +68,78 @@ export function DistrictInvestigation({ districtName, neighborhoods, evidence, y
     window.addEventListener("keydown", closeOnEscape, true);
     return () => window.removeEventListener("keydown", closeOnEscape, true);
   }, [onClose]);
+
+  const constrainPosition = useCallback((x: number, y: number) => {
+    const panel = panelRef.current;
+    const stage = panel?.parentElement;
+    if (!panel || !stage) return { x, y };
+    return {
+      x: Math.max(10, Math.min(x, stage.clientWidth - panel.offsetWidth - 10)),
+      y: Math.max(10, Math.min(y, stage.clientHeight - panel.offsetHeight - 10)),
+    };
+  }, []);
+
+  useEffect(() => {
+    const stage = panelRef.current?.parentElement;
+    if (!stage || position === null) return;
+    const observer = new ResizeObserver(() => {
+      setPosition((current) => {
+        if (!current) return current;
+        const next = constrainPosition(current.x, current.y);
+        return next.x === current.x && next.y === current.y ? current : next;
+      });
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [constrainPosition, position !== null]);
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const panel = panelRef.current;
+    const stage = panel?.parentElement;
+    if (!panel || !stage) return;
+    const panelBounds = panel.getBoundingClientRect();
+    const stageBounds = stage.getBoundingClientRect();
+    const left = panelBounds.left - stageBounds.left;
+    const top = panelBounds.top - stageBounds.top;
+    dragRef.current = { x: event.clientX, y: event.clientY, left, top };
+    setDragging(true);
+    setPosition({ x: left, y: top });
+  }
+
+  function moveDrag(event: PointerEvent<HTMLButtonElement>) {
+    const drag = dragRef.current;
+    if (!drag) return;
+    setPosition(constrainPosition(drag.left + event.clientX - drag.x, drag.top + event.clientY - drag.y));
+  }
+
+  function stopDrag() {
+    dragRef.current = null;
+    setDragging(false);
+  }
+
+  function moveWithKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
+    const deltas: Record<string, [number, number]> = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
+    if (event.key === "Home") {
+      event.preventDefault();
+      setPosition(constrainPosition(16, 16));
+      return;
+    }
+    const delta = deltas[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    const panel = panelRef.current;
+    const stage = panel?.parentElement;
+    if (!panel || !stage) return;
+    const panelBounds = panel.getBoundingClientRect();
+    const stageBounds = stage.getBoundingClientRect();
+    setPosition((current) => {
+      const left = current?.x ?? panelBounds.left - stageBounds.left;
+      const top = current?.y ?? panelBounds.top - stageBounds.top;
+      return constrainPosition(left + delta[0], top + delta[1]);
+    });
+  }
   const counts = useMemo(() => new Map(evidence?.records.map((record) => [record.code, countForCategory(record, category)]) ?? []), [evidence, category]);
   const rows = useMemo(() => neighborhoods.map((item) => ({ ...item, count: counts.get(item.code) ?? 0 }))
     .sort((left, right) => right.count - left.count || left.priorityPosition - right.priorityPosition), [neighborhoods, counts]);
@@ -78,11 +154,18 @@ export function DistrictInvestigation({ districtName, neighborhoods, evidence, y
     catch (cause) { setImportError(cause instanceof Error ? cause.message : "Não foi possível ler o CSV."); }
   }
 
-  return <aside className="v2-investigation-panel" aria-label={`Investigação de ${districtName}`} data-testid="v2-investigation-panel">
+  return <aside ref={panelRef} className={`v2-investigation-panel ${dragging ? "is-dragging" : ""}`} aria-label={`Investigação de ${districtName}`} data-testid="v2-investigation-panel" style={{ left: position.x, top: position.y, right: "auto" }}>
     <header>
       <div className="v2-panel-heading"><span><MapPinned size={18} /></span><div><small>Recorte territorial</small><h2>{districtName}</h2></div></div>
       <button type="button" onClick={onClose} aria-label="Fechar investigação"><X size={18} /></button>
     </header>
+    <div className="v2-investigation-move-bar">
+      <button type="button" className="v2-investigation-drag-handle" aria-label="Mover painel de investigação. Arraste ou use as setas do teclado. Pressione Home para voltar à posição inicial."
+        onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag} onKeyDown={moveWithKeyboard}>
+        <GripHorizontal size={18} /><span>Arraste para mover</span>
+      </button>
+      <button type="button" onClick={() => setPosition(constrainPosition(16, 16))} aria-label="Reposicionar painel" title="Voltar à posição inicial"><RotateCcw size={15} /></button>
+    </div>
     <p className="v2-investigation-intro">Compare a prioridade dos bairros com atendimentos registrados pela Defesa Civil.</p>
     <div className="v2-investigation-filters">
       <label>Ano<select value={year} onChange={(event) => onYearChange(Number(event.target.value))} aria-label="Ano dos atendimentos"><option value={2024}>2024</option><option value={2023}>2023</option></select></label>
