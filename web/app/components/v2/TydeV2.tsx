@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import InteractiveMap, { type NeighborhoodCollection } from "../InteractiveMap";
-import { aggregateCivilDefenseCsv } from "../../../lib/civil-defense-occurrences.js";
+import { aggregateCivilDefenseCsv, CIVIL_DEFENSE_CATEGORIES } from "../../../lib/civil-defense-occurrences.js";
 import Snapshot2023 from "../../../data/civil-defense-2023.json";
 import Snapshot2024 from "../../../data/civil-defense-2024.json";
 import { DistrictInvestigation, countForCategory, type InvestigationNeighborhood, type OccurrenceEvidence } from "./DistrictInvestigation";
@@ -43,6 +43,8 @@ import type { PriorityRankingEntry } from "../../../lib/priority-ranking.js";
 import { HelpButton } from "./HelpButton";
 import { PriorityDrawer } from "./PriorityDrawer";
 import { DashboardTutorial } from "./DashboardTutorial";
+import { createQaProbe } from "../../../lib/analytics/qa-probe";
+import { CATEGORY_IDS } from "../../../lib/analytics/contract";
 
 const CommunicationPanel = lazy(() => import("./CommunicationPanel").then((module) => ({ default: module.CommunicationPanel })));
 const LiveMonitor = lazy(() => import("./LiveMonitor").then((module) => ({ default: module.LiveMonitor })));
@@ -107,6 +109,10 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value));
 }
 
+function countBucket(count: number): "zero" | "1_99" | "100_999" | "1000_plus" {
+  return count <= 0 ? "zero" : count < 100 ? "1_99" : count < 1000 ? "100_999" : "1000_plus";
+}
+
 function sourceStateLabel(check: SourceRefreshResult | undefined, checking = false) {
   if (!check) return checking ? "Verificando…" : "Não verificada";
   if (check.state === "unavailable") return "Sem resposta";
@@ -164,6 +170,7 @@ export function TydeV2({
   initialSelectedCode,
   initialTheme = "light",
 }: TydeV2Props) {
+  const [qa] = useState(createQaProbe);
   const [territoryView, setTerritoryView] = useState<TerritoryView>("district");
   const activeContext = territoryView === "district" ? districtContextData : contextData;
   const activeGeography = territoryView === "district" ? districtGeography : geography;
@@ -216,6 +223,22 @@ export function TydeV2({
       message: `Status atualizado em: ${item.name}. Prioridade #${item.position}, índice ${item.priorityScore}/100.`,
     })),
   ]);
+
+  useEffect(() => qa.start(), [qa]);
+  useEffect(() => {
+    qa.setOverlays([
+      ...(queueOpen ? ["priority_queue" as const] : []),
+      ...(sourcesOpen ? ["sources_panel" as const] : []),
+      ...(investigationOpen ? ["district_investigation" as const] : []),
+      ...(actionPanelOpen ? ["territorial_actions" as const] : []),
+      ...(goalsOpen ? ["territorial_goals" as const] : []),
+      ...(progressOpen ? ["territorial_progression" as const] : []),
+      ...(monitorOpen ? ["territorial_monitor" as const] : []),
+      ...(communicationOpen ? ["operational_communication" as const] : []),
+      ...(tideOpen ? ["tide_panel" as const] : []),
+      ...(tutorialOpen ? ["tutorial" as const] : []),
+    ]);
+  }, [qa, queueOpen, sourcesOpen, investigationOpen, actionPanelOpen, goalsOpen, progressOpen, monitorOpen, communicationOpen, tideOpen, tutorialOpen]);
 
   useEffect(() => {
     const initialUpdate = window.setTimeout(() => setNow(Date.now()), 0);
@@ -326,6 +349,7 @@ export function TydeV2({
 
   function switchTerritoryView(view: TerritoryView, code?: string) {
     if (view === territoryView) return;
+    qa.emit({ event_name: "territory_level_changed", feature_id: "territory_scope", from_level: territoryView, to_level: view });
     setInvestigationOpen(false);
     setActionPanelOpen(false);
     setInspectedNeighborhoodCode(null);
@@ -343,6 +367,8 @@ export function TydeV2({
     if (code === selectedCode) return;
     setActionPanelOpen(false);
     const priority = priorityByCode.get(code);
+    qa.emit({ event_name: "territory_selected", feature_id: "territory_selection", origin: origin === "busca" ? "search" : origin === "mapa" ? "map" : "ranking",
+      territory_level: territoryView, rank_bucket: priority?.level === "top20" ? "top_20" : priority?.level === "next30" ? "middle" : "bottom" });
     setSelectedCode(code);
     setSelectedCodes((current) => ({ ...current, [territoryView]: code }));
     if (territoryView === "district") setInspectedNeighborhoodCode(null);
@@ -404,7 +430,29 @@ export function TydeV2({
     setTutorialOpen(true);
   }
 
+  function changeIndicator(next: TydeV2Indicator) {
+    if (next === indicator) return;
+    qa.emit({ event_name: "indicator_changed", feature_id: "indicator_comparison", indicator_id: next, previous_indicator_id: indicator });
+    setIndicator(next);
+  }
+
+  function changeInvestigationCategory(next: string) {
+    if (next === investigationCategory) return;
+    const categoryId = next === "all" ? CATEGORY_IDS[0] : CATEGORY_IDS[CIVIL_DEFENSE_CATEGORIES.indexOf(next) + 1];
+    if (categoryId) qa.emit({ event_name: "investigation_category_changed", feature_id: "district_investigation", category_id: categoryId });
+    setInvestigationCategory(next);
+  }
+
+  function selectInvestigationNeighborhood(code: string) {
+    if (code === inspectedNeighborhoodCode) return;
+    qa.emit({ event_name: "territory_selected", feature_id: "territory_selection", origin: "investigation", territory_level: "neighborhood" });
+    setInspectedNeighborhoodCode(code);
+  }
+
   async function importOccurrenceCsv(file: File) {
+    const action_id = qa.actionId();
+    qa.emit({ event_name: "action_started", action_id, feature_id: "district_investigation", action_type: "csv_import", result_scope: "browser_local" });
+    try {
     const year = investigationYear;
     if (file.size > 30_000_000) throw new Error("O CSV deve ter até 30 MB.");
     const buffer = await file.arrayBuffer();
@@ -426,6 +474,14 @@ export function TydeV2({
     window.localStorage.setItem(`tyde-civil-defense-${year}`, JSON.stringify(imported));
     importedYears.current.add(year);
     setInvestigationEvidenceByYear((current) => ({ ...current, [year]: imported }));
+    qa.emit({ event_name: "csv_import_result", action_id, feature_id: "district_investigation", outcome: "success",
+      row_count_bucket: countBucket(aggregate.matchedRecords + aggregate.unmatchedRecords),
+      matched_records_bucket: countBucket(aggregate.matchedRecords), result_scope: "browser_local" });
+    } catch (cause) {
+      qa.emit({ event_name: "csv_import_result", action_id, feature_id: "district_investigation", outcome: "invalid",
+        row_count_bucket: "zero", matched_records_bucket: "zero", result_scope: "browser_local" });
+      throw cause;
+    }
   }
 
   const selectedDistrict = territoryView === "district" ? districtGeography.features.find((feature) => feature.properties.code === selected?.code) : null;
@@ -515,8 +571,10 @@ export function TydeV2({
     { id: "civil-defense", label: "Defesa Civil do Recife", meta: "Solicitações · conferir data do último registro", url: "https://dados.recife.pe.gov.br/api/3/action/package_show?id=demandas-dos-cidadaos-e-servicos-dados-vivos-recife" },
   ];
 
-  async function refreshSources(sourceIds?: string[]) {
+  async function refreshSources(sourceIds?: string[], manual = true) {
     if (refreshStatus === "loading") return;
+    const action_id = manual ? qa.actionId() : undefined;
+    if (manual) qa.emit({ event_name: "action_started", action_id, feature_id: "data_sources", action_type: "source_refresh", result_scope: "api_remote" });
     setRefreshStatus("loading");
     try {
       const sourceRequest = fetch("/api/sources/refresh", {
@@ -536,9 +594,11 @@ export function TydeV2({
       setLastCheckedAt(payload.checkedAt);
       if (!rainUpdated) throw new Error("APAC rainfall refresh failed");
       setRefreshStatus("success");
+      if (manual) qa.emit({ event_name: "source_refresh_result", action_id, trigger: "manual", outcome: "success", freshness_bucket: "unknown" });
       window.setTimeout(() => setRefreshStatus("idle"), 5_000);
     } catch {
       setRefreshStatus("error");
+      if (manual) qa.emit({ event_name: "source_refresh_result", action_id, trigger: "manual", outcome: "failure", freshness_bucket: "unknown" });
       window.setTimeout(() => setRefreshStatus("idle"), 5_000);
     }
   }
@@ -546,7 +606,7 @@ export function TydeV2({
   function openSources() {
     setActionPanelOpen(false);
     setSourcesOpen(true);
-    void refreshSources();
+    void refreshSources(undefined, false);
   }
 
   function sourceAvailability(id: string) {
@@ -602,14 +662,14 @@ export function TydeV2({
           <span className="v2-rail-caption">Camadas</span>
           <div className="v2-rail-layer-list">{INDICATORS.filter((item) => item.id !== "epidemiology").map((item) => {
             const Icon = item.icon;
-            return <HelpButton helpTitle={item.label} explanation={item.help} key={item.id} type="button" className={indicator === item.id ? "active" : ""} data-indicator={item.id} onClick={() => setIndicator(item.id)} aria-pressed={indicator === item.id} data-testid={`v2-indicator-${item.id}`}><Icon size={19} /><span>{item.railLabel}</span></HelpButton>;
+            return <HelpButton helpTitle={item.label} explanation={item.help} key={item.id} type="button" className={indicator === item.id ? "active" : ""} data-indicator={item.id} onClick={() => changeIndicator(item.id)} aria-pressed={indicator === item.id} data-testid={`v2-indicator-${item.id}`}><Icon size={19} /><span>{item.railLabel}</span></HelpButton>;
           })}</div>
           <span className="v2-rail-section-label">Gestão</span>
           <div className="v2-rail-tool-list">
             <HelpButton helpTitle="Ações territoriais" explanation="Registre ações por distrito e bairro, com responsável, prazo e situação. Os registros ficam salvos neste navegador." type="button" className={actionPanelOpen ? "active" : ""} onClick={() => actionPanelOpen ? setActionPanelOpen(false) : openActionPanel()} aria-pressed={actionPanelOpen} data-testid="v2-actions-trigger"><ClipboardList size={18} /><span>Ações</span></HelpButton>
             <HelpButton helpTitle="Progressão territorial" explanation="Compare os ciclos de dados disponíveis para acompanhar a evolução dos indicadores do território selecionado." type="button" className={progressOpen ? "active" : ""} onClick={() => { setActionPanelOpen(false); setProgressOpen((current) => !current); setGoalsOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={progressOpen} data-testid="v2-progress-trigger"><CalendarRange size={18} /><span>Progressão</span></HelpButton>
             <HelpButton helpTitle="Metas territoriais" explanation="Defina metas para os indicadores do território selecionado e acompanhe seus objetivos neste navegador." type="button" className={goalsOpen ? "active" : ""} onClick={() => { setActionPanelOpen(false); setGoalsOpen((current) => !current); setProgressOpen(false); setMonitorOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={goalsOpen} data-testid="v2-goals-trigger"><Target size={18} /><span>Metas</span></HelpButton>
-            <HelpButton type="button" helpTitle="Histórico epidemiológico" explanation={INDICATORS.find((item) => item.id === "epidemiology")!.help} className={indicator === "epidemiology" ? "active" : ""} data-indicator="epidemiology" onClick={() => setIndicator("epidemiology")} aria-pressed={indicator === "epidemiology"} data-testid="v2-indicator-epidemiology"><History size={19} /><span>Histórico</span></HelpButton>
+            <HelpButton type="button" helpTitle="Histórico epidemiológico" explanation={INDICATORS.find((item) => item.id === "epidemiology")!.help} className={indicator === "epidemiology" ? "active" : ""} data-indicator="epidemiology" onClick={() => changeIndicator("epidemiology")} aria-pressed={indicator === "epidemiology"} data-testid="v2-indicator-epidemiology"><History size={19} /><span>Histórico</span></HelpButton>
             <HelpButton helpTitle="Monitor territorial" explanation="Consulte as atualizações de dados e as seleções recentes de territórios durante o uso do painel." type="button" className={`v2-rail-monitor ${monitorOpen ? "active" : ""}`} onClick={() => { setActionPanelOpen(false); setMonitorOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={monitorOpen}><SquareTerminal size={18} /><span>Monitor</span></HelpButton>
             <HelpButton helpTitle="Comunicação operacional" explanation="Organize locais de apoio e contatos das equipes para o acompanhamento territorial. As informações cadastradas ficam salvas neste navegador." type="button" className={`v2-rail-communication ${communicationOpen ? "active" : ""}`} onClick={() => { setActionPanelOpen(false); setCommunicationOpen((current) => !current); setProgressOpen(false); setGoalsOpen(false); setMonitorOpen(false); setTideOpen(false); setQueueOpen(false); }} aria-pressed={communicationOpen}><RadioTower size={18} /><span>Comunicação</span></HelpButton>
             <HelpButton helpTitle="Fontes e limitações" explanation="Confira a origem, a data de referência e as limitações dos indicadores. Teste as conexões e baixe a base territorial consolidada." type="button" className="v2-rail-source" onClick={() => { openSources(); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); }} aria-label="Abrir conexões, fontes e limitações"><Database size={18} /><span>Fontes</span></HelpButton>
@@ -645,7 +705,7 @@ export function TydeV2({
             collection={investigationOpen ? investigationMapCollection : mapCollection}
             selectedCode={investigationOpen ? inspectedNeighborhoodCode : mapSelectedCode}
             theme={theme}
-            onSelect={(code) => investigationOpen ? setInspectedNeighborhoodCode(code) : selectNeighborhood(code, "mapa")}
+            onSelect={(code) => investigationOpen ? selectInvestigationNeighborhood(code) : selectNeighborhood(code, "mapa")}
             onClearSelection={clearMapSelection}
             mode={investigationOpen ? "occurrences" : indicator}
             focusFeature={investigationOpen ? selectedDistrict : null}
@@ -672,25 +732,25 @@ export function TydeV2({
               year={investigationYear}
               category={investigationCategory}
               selectedCode={inspectedNeighborhoodCode}
-              onYearChange={(year) => { setInvestigationYear(year); setInspectedNeighborhoodCode(null); }}
-              onCategoryChange={setInvestigationCategory}
-              onSelect={setInspectedNeighborhoodCode}
+              onYearChange={(year) => { if (year !== investigationYear) qa.emit({ event_name: "investigation_year_changed", feature_id: "district_investigation", year }); setInvestigationYear(year); setInspectedNeighborhoodCode(null); }}
+              onCategoryChange={changeInvestigationCategory}
+              onSelect={selectInvestigationNeighborhood}
               onCreateAction={(code) => openActionPanel(code)}
               onImport={importOccurrenceCsv}
-              onClearImport={() => { importedYears.current.delete(investigationYear); window.localStorage.removeItem(`tyde-civil-defense-${investigationYear}`); setInvestigationEvidenceByYear((current) => ({ ...current, [investigationYear]: occurrenceSnapshots[investigationYear] })); setInvestigationRefresh((value) => value + 1); }}
+              onClearImport={() => { importedYears.current.delete(investigationYear); window.localStorage.removeItem(`tyde-civil-defense-${investigationYear}`); setInvestigationEvidenceByYear((current) => ({ ...current, [investigationYear]: occurrenceSnapshots[investigationYear] })); setInvestigationRefresh((value) => value + 1); qa.emit({ event_name: "local_record_cleared", feature_id: "district_investigation", resource_kind: "csv", result_scope: "browser_local" }); }}
               onClose={() => { setInvestigationOpen(false); setInspectedNeighborhoodCode(null); }}
             /> : null}
-            {communicationOpen ? <CommunicationPanel open neighborhoods={contextData.neighborhoods} defaultNeighborhood={territoryView === "neighborhood" ? selected.name : contextData.neighborhoods.find((item) => item.code === firstDistrictNeighborhood)?.name ?? ""} onClose={() => setCommunicationOpen(false)} /> : null}
+            {communicationOpen ? <CommunicationPanel open neighborhoods={contextData.neighborhoods} defaultNeighborhood={territoryView === "neighborhood" ? selected.name : contextData.neighborhoods.find((item) => item.code === firstDistrictNeighborhood)?.name ?? ""} onAnalytics={qa.emit} newActionId={qa.actionId} onClose={() => setCommunicationOpen(false)} /> : null}
             {monitorOpen ? <LiveMonitor events={monitorEvents} generatedAt={contextData.metadata.generatedAt} sourceRefreshPending={refreshStatus === "loading"} onRefreshSources={() => refreshSources()} onClose={() => setMonitorOpen(false)} /> : null}
             {tideOpen ? <TidePanel snapshot={currentTide} events={tideEvents} source={tideSource} onClose={() => setTideOpen(false)} /> : null}
             {progressOpen ? <ProgressPanel selected={selected} priority={selectedPriority} generatedAt={contextData.metadata.generatedAt} storedCycles={storedCycles} onClose={() => setProgressOpen(false)} /> : null}
-            {goalsOpen ? <GoalsPanel key={selected.code} selected={selected} priority={selectedPriority} onSaved={() => setMonitorEvents((current) => [{ id: `goal-${Date.now()}`, time: new Date().toISOString(), region: selected.name, message: `Status atualizado em: ${selected.name}. Metas territoriais revisadas.` }, ...current].slice(0, 40))} onClose={() => setGoalsOpen(false)} /> : null}
-            {actionPanelOpen ? <TerritorialActionsPanel key={`${actionScopeDistrictCode ?? "recife"}-${actionNeighborhoodCode ?? ""}`} districts={actionDistricts} neighborhoods={actionNeighborhoods} scopeDistrictCode={actionScopeDistrictCode} initialNeighborhoodCode={actionNeighborhoodCode} onChanged={(message, districtCode) => setMonitorEvents((current) => [{ id: `action-${Date.now()}-${Math.random()}`, time: new Date().toISOString(), region: actionDistricts.find((item) => item.code === districtCode)?.name ?? "Recife", message }, ...current].slice(0, 40))} onClose={() => setActionPanelOpen(false)} /> : null}
+            {goalsOpen ? <GoalsPanel key={selected.code} selected={selected} priority={selectedPriority} onSaved={() => setMonitorEvents((current) => [{ id: `goal-${Date.now()}`, time: new Date().toISOString(), region: selected.name, message: `Status atualizado em: ${selected.name}. Metas territoriais revisadas.` }, ...current].slice(0, 40))} onAnalytics={qa.emit} newActionId={qa.actionId} onClose={() => setGoalsOpen(false)} /> : null}
+            {actionPanelOpen ? <TerritorialActionsPanel key={`${actionScopeDistrictCode ?? "recife"}-${actionNeighborhoodCode ?? ""}`} districts={actionDistricts} neighborhoods={actionNeighborhoods} scopeDistrictCode={actionScopeDistrictCode} initialNeighborhoodCode={actionNeighborhoodCode} onChanged={(message, districtCode) => setMonitorEvents((current) => [{ id: `action-${Date.now()}-${Math.random()}`, time: new Date().toISOString(), region: actionDistricts.find((item) => item.code === districtCode)?.name ?? "Recife", message }, ...current].slice(0, 40))} onAnalytics={qa.emit} newActionId={qa.actionId} onClose={() => setActionPanelOpen(false)} /> : null}
           </Suspense>
         </section>
       </div>
 
-      {tutorialOpen ? <DashboardTutorial onClose={() => setTutorialOpen(false)} /> : null}
+      {tutorialOpen ? <DashboardTutorial onClose={() => setTutorialOpen(false)} onStepChanged={(step) => qa.emit({ event_name: "tutorial_step_changed", feature_id: "onboarding_reference", step_id: `step_${step}` })} /> : null}
 
       {sourcesOpen ? <div className="v2-provenance-layer">
         <button type="button" className="v2-provenance-backdrop" onClick={() => setSourcesOpen(false)} aria-label="Fechar fontes e limitações" />

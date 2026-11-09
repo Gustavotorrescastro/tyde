@@ -9,7 +9,8 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
+import type { QaEventInput } from "../../../lib/analytics/qa-probe";
 
 type CommunicationView = "locations" | "people";
 
@@ -33,6 +34,8 @@ type CommunicationPanelProps = {
   open: boolean;
   neighborhoods: Array<{ code: string; name: string }>;
   defaultNeighborhood: string;
+  onAnalytics?: (event: QaEventInput) => void;
+  newActionId?: () => string;
   onClose: () => void;
 };
 
@@ -60,33 +63,50 @@ function readStoredList<T>(key: string, fallback: T[]) {
   }
 }
 
-export function CommunicationPanel({ open, neighborhoods, defaultNeighborhood, onClose }: CommunicationPanelProps) {
+export function CommunicationPanel({ open, neighborhoods, defaultNeighborhood, onAnalytics, newActionId, onClose }: CommunicationPanelProps) {
   const [view, setView] = useState<CommunicationView>("locations");
   const [creating, setCreating] = useState(false);
   const [locations, setLocations] = useState(() => typeof window === "undefined" ? DEFAULT_LOCATIONS : readStoredList(LOCATIONS_KEY, DEFAULT_LOCATIONS));
   const [contacts, setContacts] = useState(() => typeof window === "undefined" ? DEFAULT_CONTACTS : readStoredList(CONTACTS_KEY, DEFAULT_CONTACTS));
   const [locationDraft, setLocationDraft] = useState({ name: "", neighborhood: defaultNeighborhood, kind: "Equipe de campo" });
   const [contactDraft, setContactDraft] = useState({ name: "", role: "", channel: "" });
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    window.localStorage.setItem(LOCATIONS_KEY, JSON.stringify(locations));
-  }, [locations]);
+  function changeView(next: CommunicationView) {
+    if (next === view) return;
+    onAnalytics?.({ event_name: "communication_view_changed", feature_id: "operational_communication", view: next });
+    setView(next);
+    setCreating(false);
+  }
 
-  useEffect(() => {
-    window.localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts));
-  }, [contacts]);
+  function saveLocal<T>(key: string, next: T[], update: (items: T[]) => void, resource_kind: "location" | "contact") {
+    const action_id = newActionId?.() ?? crypto.randomUUID();
+    onAnalytics?.({ event_name: "action_started", action_id, feature_id: "operational_communication", action_type: "create", result_scope: "browser_local" });
+    try {
+      window.localStorage.setItem(key, JSON.stringify(next));
+      update(next);
+      setError(null);
+      onAnalytics?.({ event_name: "local_record_saved", action_id, feature_id: "operational_communication", resource_kind, operation: "create", result_scope: "browser_local", result: "success" });
+      return true;
+    } catch {
+      setError("Não foi possível salvar o cadastro neste navegador.");
+      onAnalytics?.({ event_name: "local_record_save_failed", action_id, feature_id: "operational_communication", resource_kind, operation: "create", result_scope: "browser_local", result: "failure" });
+      return false;
+    }
+  }
 
   function submitLocation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = locationDraft.name.trim();
     if (!name) return;
-    setLocations((current) => [{
+    const next = [{
       id: `location-${Date.now()}`,
       name,
       neighborhood: locationDraft.neighborhood,
       kind: locationDraft.kind,
       status: "Disponível",
-    }, ...current]);
+    }, ...locations];
+    if (!saveLocal(LOCATIONS_KEY, next, setLocations, "location")) return;
     setLocationDraft({ name: "", neighborhood: defaultNeighborhood, kind: "Equipe de campo" });
     setCreating(false);
   }
@@ -95,13 +115,14 @@ export function CommunicationPanel({ open, neighborhoods, defaultNeighborhood, o
     event.preventDefault();
     const name = contactDraft.name.trim();
     if (!name) return;
-    setContacts((current) => [{
+    const next = [{
       id: `contact-${Date.now()}`,
       name,
       role: contactDraft.role.trim() || "Função não informada",
       channel: contactDraft.channel.trim() || "Contato não informado",
       status: "Disponível",
-    }, ...current]);
+    }, ...contacts];
+    if (!saveLocal(CONTACTS_KEY, next, setContacts, "contact")) return;
     setContactDraft({ name: "", role: "", channel: "" });
     setCreating(false);
   }
@@ -119,16 +140,17 @@ export function CommunicationPanel({ open, neighborhoods, defaultNeighborhood, o
       </header>
 
       <div className="v2-communication-tabs" role="tablist" aria-label="Cadastros de comunicação">
-        <button type="button" role="tab" aria-selected={view === "locations"} className={view === "locations" ? "active" : ""} onClick={() => { setView("locations"); setCreating(false); }}>
+        <button type="button" role="tab" aria-selected={view === "locations"} className={view === "locations" ? "active" : ""} onClick={() => changeView("locations")}>
           <Building2 size={15} /> Locais <b>{locations.length}</b>
         </button>
-        <button type="button" role="tab" aria-selected={view === "people"} className={view === "people" ? "active" : ""} onClick={() => { setView("people"); setCreating(false); }}>
+        <button type="button" role="tab" aria-selected={view === "people"} className={view === "people" ? "active" : ""} onClick={() => changeView("people")}>
           <UsersRound size={15} /> Pessoas <b>{contacts.length}</b>
         </button>
         <button type="button" className="v2-add-entry" onClick={() => setCreating((current) => !current)} aria-expanded={creating}>
           <Plus size={15} /> Cadastrar
         </button>
       </div>
+      {error ? <p role="alert">{error}</p> : null}
 
       {creating && view === "locations" ? (
         <form className="v2-communication-form" onSubmit={submitLocation}>

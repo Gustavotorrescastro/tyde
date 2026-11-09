@@ -7,6 +7,7 @@ import {
   findActionNeighborhoods, readTerritorialActions, type ActionDistrict, type ActionNeighborhood,
   type TerritorialAction, type TerritorialActionInput, type TerritorialActionStatus,
 } from "../../../lib/territorial-actions";
+import type { QaEventInput } from "../../../lib/analytics/qa-probe";
 
 const STORAGE_KEY = "tyde-v2-territorial-actions";
 const STATUS_LABELS: Record<TerritorialActionStatus, string> = {
@@ -19,6 +20,8 @@ type Props = {
   scopeDistrictCode: string | null;
   initialNeighborhoodCode?: string | null;
   onChanged?: (message: string, districtCode: string) => void;
+  onAnalytics?: (event: QaEventInput) => void;
+  newActionId?: () => string;
   onClose: () => void;
 };
 
@@ -36,7 +39,7 @@ function formatMoment(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
-export function TerritorialActionsPanel({ districts, neighborhoods, scopeDistrictCode, initialNeighborhoodCode = null, onChanged, onClose }: Props) {
+export function TerritorialActionsPanel({ districts, neighborhoods, scopeDistrictCode, initialNeighborhoodCode = null, onChanged, onAnalytics, newActionId, onClose }: Props) {
   const [actions, setActions] = useState<TerritorialAction[]>(() => typeof window === "undefined" ? [] : readTerritorialActions(window.localStorage.getItem(STORAGE_KEY)));
   const [draft, setDraft] = useState<TerritorialActionInput | null>(null);
   const [territoryType, setTerritoryType] = useState<"district" | "neighborhood">("district");
@@ -88,6 +91,18 @@ export function TerritorialActionsPanel({ districts, neighborhoods, scopeDistric
     return true;
   }
 
+  function beginLocalAction(action_type: "create" | "edit" | "status_update" | "add_evidence") {
+    const action_id = newActionId?.() ?? crypto.randomUUID();
+    onAnalytics?.({ event_name: "action_started", action_id, action_type, feature_id: "territorial_actions", result_scope: "browser_local" });
+    return action_id;
+  }
+
+  function endLocalAction(action_id: string, operation: "create" | "update" | "status_update" | "add_evidence", success: boolean, status_category?: TerritorialActionStatus) {
+    onAnalytics?.({ event_name: success ? "local_record_saved" : "local_record_save_failed", action_id,
+      feature_id: "territorial_actions", resource_kind: "action", operation, status_category, result_scope: "browser_local",
+      result: success ? "success" : "failure" });
+  }
+
   function saveDraft() {
     if (!draft) return;
     const selectedDistrict = districts.find((item) => item.code === draft.districtCode);
@@ -100,26 +115,33 @@ export function TerritorialActionsPanel({ districts, neighborhoods, scopeDistric
     const input = territoryType === "district"
       ? { ...draft, districtCode: selectedDistrict!.code, neighborhoodCode: null }
       : { ...draft, districtCode: homeDistrict!.code, neighborhoodCode: selectedNeighborhood!.code };
+    const operation = editingId ? "update" : "create";
+    const action_id = beginLocalAction(editingId ? "edit" : "create");
     try {
       const existing = actions.find((action) => action.id === editingId);
       const action = existing ? editTerritorialAction(existing, input) : createTerritorialAction(input);
       const next = existing ? actions.map((item) => item.id === existing.id ? action : item) : [action, ...actions];
-      if (persist(next, existing ? `Ação atualizada: ${action.title}.` : `Ação registrada: ${action.title}.`, action.districtCode)) {
+      const saved = persist(next, existing ? `Ação atualizada: ${action.title}.` : `Ação registrada: ${action.title}.`, action.districtCode);
+      endLocalAction(action_id, operation, saved);
+      if (saved) {
         setDraft(null);
         setEditingId(null);
       }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível salvar a ação."); }
+    } catch (cause) { endLocalAction(action_id, operation, false); setError(cause instanceof Error ? cause.message : "Não foi possível salvar a ação."); }
   }
 
   function addEvidence(action: TerritorialAction) {
+    const action_id = beginLocalAction("add_evidence");
     try {
       const updated = addActionEvidence(action, evidenceTitle, evidenceUrl);
-      if (persist(actions.map((item) => item.id === action.id ? updated : item), `Evidência adicionada à ação: ${action.title}.`, action.districtCode)) {
+      const saved = persist(actions.map((item) => item.id === action.id ? updated : item), `Evidência adicionada à ação: ${action.title}.`, action.districtCode);
+      endLocalAction(action_id, "add_evidence", saved);
+      if (saved) {
         setEvidenceFor(null);
         setEvidenceTitle("");
         setEvidenceUrl("");
       }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível registrar a evidência."); }
+    } catch (cause) { endLocalAction(action_id, "add_evidence", false); setError(cause instanceof Error ? cause.message : "Não foi possível registrar a evidência."); }
   }
 
   function saveStatus(action: TerritorialAction) {
@@ -127,7 +149,10 @@ export function TerritorialActionsPanel({ districts, neighborhoods, scopeDistric
       const status = statusDrafts[action.id] ?? action.status;
       const updated = changeTerritorialActionStatus(action, status, statusNotes[action.id] ?? "");
       if (updated === action) { setError("Escolha um status diferente para atualizar."); return; }
-      if (persist(actions.map((item) => item.id === action.id ? updated : item), `Ação ${action.title}: ${STATUS_LABELS[status].toLowerCase()}.`, action.districtCode)) {
+      const action_id = beginLocalAction("status_update");
+      const saved = persist(actions.map((item) => item.id === action.id ? updated : item), `Ação ${action.title}: ${STATUS_LABELS[status].toLowerCase()}.`, action.districtCode);
+      endLocalAction(action_id, "status_update", saved, status);
+      if (saved) {
         setStatusNotes((current) => ({ ...current, [action.id]: "" }));
         setStatusDrafts((current) => ({ ...current, [action.id]: status }));
       }

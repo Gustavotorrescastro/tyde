@@ -16,12 +16,15 @@ export type AnalyticsSummary = {
   activeActorCount: number | null;
   activeAccountCount: number | null;
   activeDays: Array<{ week: string; days: number; actors: number | null; accounts: number | null; partial: boolean }>;
+  weeklyExposure: Array<{ week: string; minutes: number; partial: boolean }>;
+  accountExposure: Array<{ account: string; memberMinutes: number; clockMinutes: number }>;
+  accountFunnel: { rankingAccounts: number; selectionAccounts: number; actionAccounts: number; multiMemberCompletions: number };
   visibleMinutes: number;
   visibleMinutesByScreen: Array<{ screen: string; minutes: number; checkpoints: number }>;
   overlayMinutes: Array<{ overlay: string; minutes: number }>;
   features: Array<{ feature: string; openings: number; actors: number | null; starts: number; successes: number; failures: number }>;
   journeys: Array<{ path: string; sessions: number }>;
-  quality: { duplicates: number; invalid: number; orphanResults: number; unpairedStarts: number; unknownInput: number; hiddenCheckpoints: number; longCheckpointGaps: number };
+  quality: { duplicates: number; duplicateResults: number; invalid: number; orphanResults: number; unpairedStarts: number; unknownInput: number; unknownVisibility: number; hiddenCheckpoints: number; longCheckpointGaps: number };
 };
 
 function partsInRecife(date: Date) {
@@ -52,7 +55,7 @@ function unionMillis(intervals: Interval[]) {
 
 /** Deterministic, server-side aggregate for synthetic QA. No event storage or collection. */
 export function aggregateSyntheticEvents(input: unknown[]): AnalyticsSummary {
-  const quality = { duplicates: 0, invalid: 0, orphanResults: 0, unpairedStarts: 0, unknownInput: 0, hiddenCheckpoints: 0, longCheckpointGaps: 0 };
+  const quality = { duplicates: 0, duplicateResults: 0, invalid: 0, orphanResults: 0, unpairedStarts: 0, unknownInput: 0, unknownVisibility: 0, hiddenCheckpoints: 0, longCheckpointGaps: 0 };
   const seen = new Set<string>();
   const events: AnalyticsEvent[] = [];
   for (const item of input) {
@@ -77,6 +80,9 @@ export function aggregateSyntheticEvents(input: unknown[]): AnalyticsSummary {
   const intervalsByPrincipal = new Map<string, Interval[]>();
   const intervalsByScreen = new Map<string, Interval[]>();
   const intervalsByOverlay = new Map<string, Interval[]>();
+  const weeklyIntervals = new Map<string, Map<string, Interval[]>>();
+  const accountIntervals = new Map<string, Map<string, Interval[]>>();
+  const accountStages = new Map<string, { stage: 0 | 1 | 2 | 3; members: Set<string> }>();
   const checkpointCount = new Map<string, number>();
   const tabVisible = new Map<string, boolean>();
   const lastCheckpoint = new Map<string, number>();
@@ -89,6 +95,20 @@ export function aggregateSyntheticEvents(input: unknown[]): AnalyticsSummary {
 
   for (const event of events) {
     const at = Date.parse(event.occurred_at);
+    if (event.account_id && event.actor_id) {
+      const journey = accountStages.get(event.account_id) ?? { stage: 0 as const, members: new Set<string>() };
+      if (journey.stage === 0 && event.event_name === "overlay_changed" && event.overlay_id === "priority_queue" && event.change === "open") {
+        journey.stage = 1;
+        journey.members.add(event.actor_id);
+      } else if (journey.stage === 1 && event.event_name === "territory_selected") {
+        journey.stage = 2;
+        journey.members.add(event.actor_id);
+      } else if (journey.stage === 2 && event.event_name === "action_started") {
+        journey.stage = 3;
+        journey.members.add(event.actor_id);
+      }
+      accountStages.set(event.account_id, journey);
+    }
     const group = `${event.environment}:${event.app_version}:${principal(event)}`;
     let session = currentSession.get(group);
     if (!session || (session.lastQualifiedAt !== null && at - session.lastQualifiedAt > ANALYTICS_SESSION_IDLE_MS)) {
@@ -108,7 +128,10 @@ export function aggregateSyntheticEvents(input: unknown[]): AnalyticsSummary {
       if (event.account_id) bucket.accounts.add(event.account_id);
       weekDays.set(week, bucket);
     }
-    if (event.event_name === "visibility_changed") tabVisible.set(event.tab_id, event.visibility_state === "visible");
+    if (event.event_name === "visibility_changed") {
+      tabVisible.set(event.tab_id, event.visibility_state === "visible");
+      lastCheckpoint.delete(event.tab_id);
+    }
     if (event.event_name === "overlay_changed" && event.change === "open" && event.overlay_id) {
       const entry = feature(event.overlay_id); entry.openings++;
       if (event.actor_id) entry.actors.add(event.actor_id);
@@ -121,9 +144,10 @@ export function aggregateSyntheticEvents(input: unknown[]): AnalyticsSummary {
       startedActions.set(event.action_id, event);
       feature(event.feature_id!).starts++;
     }
-    if (["local_record_saved", "local_record_save_failed", "csv_import_result"].includes(event.event_name) && event.action_id) {
+    if (["local_record_saved", "local_record_save_failed", "csv_import_result", "source_refresh_result"].includes(event.event_name) && event.action_id) {
       const start = startedActions.get(event.action_id);
       if (!start || Date.parse(start.occurred_at) > at || start.tab_id !== event.tab_id) quality.orphanResults++;
+      else if (resolvedActions.has(event.action_id)) quality.duplicateResults++;
       else {
         resolvedActions.add(event.action_id);
         const entry = feature(start.feature_id!);
@@ -133,15 +157,36 @@ export function aggregateSyntheticEvents(input: unknown[]): AnalyticsSummary {
     }
     if (event.event_name === "exposure_checkpoint") {
       if (tabVisible.get(event.tab_id) === false) { quality.hiddenCheckpoints++; continue; }
+      if (!tabVisible.has(event.tab_id)) quality.unknownVisibility++;
       if (event.recent_input_bucket === "unknown") quality.unknownInput++;
       const previous = lastCheckpoint.get(event.tab_id);
-      if (previous !== undefined && at - previous > 120_000) quality.longCheckpointGaps++;
+      if (previous !== undefined && at - previous > 120_000) {
+        quality.longCheckpointGaps++;
+        lastCheckpoint.set(event.tab_id, at);
+        continue;
+      }
       lastCheckpoint.set(event.tab_id, at);
       const interval = { start: at - event.duration_seconds! * 1000, end: at };
       pushInterval(intervalsByPrincipal, principal(event), interval);
       pushInterval(intervalsByScreen, `${event.screen_id}|${principal(event)}`, interval);
       checkpointCount.set(event.screen_id, (checkpointCount.get(event.screen_id) ?? 0) + 1);
       for (const overlay of event.active_overlay_ids ?? []) pushInterval(intervalsByOverlay, `${overlay}|${principal(event)}`, interval);
+      if (event.actor_id && event.account_id) {
+        const members = accountIntervals.get(event.account_id) ?? new Map<string, Interval[]>();
+        pushInterval(members, event.actor_id, interval);
+        accountIntervals.set(event.account_id, members);
+      }
+      let cursor = interval.start;
+      while (cursor < interval.end) {
+        const { week } = weekAndDay(cursor);
+        // America/Recife is UTC−03:00 for the proposed 2026 pilot window.
+        const nextMonday = Date.parse(`${week}T03:00:00Z`) + 7 * 86_400_000;
+        const piece = { start: cursor, end: Math.min(interval.end, nextMonday) };
+        const principals = weeklyIntervals.get(week) ?? new Map<string, Interval[]>();
+        pushInterval(principals, principal(event), piece);
+        weeklyIntervals.set(week, principals);
+        cursor = piece.end;
+      }
     }
   }
   quality.unpairedStarts = [...startedActions.keys()].filter((id) => !resolvedActions.has(id)).length;
@@ -160,6 +205,17 @@ export function aggregateSyntheticEvents(input: unknown[]): AnalyticsSummary {
     activeActorCount: actorIds.size ? actorIds.size : null, activeAccountCount: accountIds.size ? accountIds.size : null,
     activeDays: [...weekDays].map(([week, value]) => ({ week, days: value.days.size, actors: value.actors.size || null,
       accounts: value.accounts.size || null, partial: true })), // Fixture has no coverage window; never infer completeness from event timestamps.
+    weeklyExposure: [...weeklyIntervals].map(([week, principals]) => ({ week,
+      minutes: [...principals.values()].reduce((sum, intervals) => sum + unionMillis(intervals), 0) / 60_000, partial: true })).sort((a, b) => a.week.localeCompare(b.week)),
+    accountExposure: [...accountIntervals].map(([account, members]) => ({ account,
+      memberMinutes: [...members.values()].reduce((sum, intervals) => sum + unionMillis(intervals), 0) / 60_000,
+      clockMinutes: unionMillis([...members.values()].flat()) / 60_000 })),
+    accountFunnel: {
+      rankingAccounts: [...accountStages.values()].filter((row) => row.stage >= 1).length,
+      selectionAccounts: [...accountStages.values()].filter((row) => row.stage >= 2).length,
+      actionAccounts: [...accountStages.values()].filter((row) => row.stage >= 3).length,
+      multiMemberCompletions: [...accountStages.values()].filter((row) => row.stage === 3 && row.members.size > 1).length,
+    },
     visibleMinutes,
     visibleMinutesByScreen: [...new Set([...intervalsByScreen.keys()].map((key) => key.split("|")[0]))].map((screen) => ({ screen,
       minutes: [...intervalsByScreen].filter(([key]) => key.startsWith(`${screen}|`)).reduce((sum, [, intervals]) => sum + unionMillis(intervals), 0) / 60_000,

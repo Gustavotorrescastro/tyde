@@ -7,10 +7,23 @@ export const ANALYTICS_SESSION_IDLE_MS = 30 * 60_000;
 export const SCREEN_IDS = ["territorial_workspace"] as const;
 export const OVERLAY_IDS = [
   "priority_queue", "sources_panel", "district_investigation", "territorial_actions",
-  "territorial_goals", "territorial_progress", "monitor", "communication",
-  "tide", "tutorial",
+  "territorial_goals", "territorial_progression", "territorial_monitor", "operational_communication",
+  "tide_panel", "tutorial",
 ] as const;
-export const FEATURE_IDS = ["territorial_workspace", ...OVERLAY_IDS, "territory_selection"] as const;
+export const FEATURE_IDS = [
+  "territory_map", "indicator_comparison", "territory_scope", "territory_selection",
+  "ranking_exploration", "district_investigation", "data_sources", "territorial_actions",
+  "territorial_goals", "territorial_progression", "monitor_view", "operational_communication",
+  "tide_reference", "data_provenance", "onboarding_reference",
+] as const;
+export const OVERLAY_FEATURES: Record<typeof OVERLAY_IDS[number], typeof FEATURE_IDS[number]> = {
+  priority_queue: "ranking_exploration", sources_panel: "data_provenance",
+  district_investigation: "district_investigation", territorial_actions: "territorial_actions",
+  territorial_goals: "territorial_goals", territorial_progression: "territorial_progression",
+  territorial_monitor: "monitor_view", operational_communication: "operational_communication",
+  tide_panel: "tide_reference", tutorial: "onboarding_reference",
+};
+export const CATEGORY_IDS = ["all", "flood", "slope", "trees", "buildings", "tarpaulin", "other"] as const;
 export const EVENT_NAMES = [
   "app_opened", "screen_entered", "screen_exited", "visibility_changed", "overlay_changed",
   "indicator_changed", "territory_level_changed", "territory_selected",
@@ -43,9 +56,10 @@ export type AnalyticsEvent = {
   recent_input_bucket?: "under_60s" | "60_to_120s" | "over_120s" | "unknown";
   result_scope?: "browser_local" | "api_remote" | "institutional_workflow";
   result?: "success" | "failure";
-  action_type?: "create" | "edit" | "status_update" | "add_evidence" | "save_goal" | "import_csv" | "refresh" | "clear";
-  resource_kind?: "action" | "goal" | "communication" | "csv";
-  operation?: "create" | "edit" | "status_update" | "add_evidence" | "save" | "clear";
+  action_type?: "create" | "edit" | "status_update" | "add_evidence" | "save_goal" | "csv_import" | "source_refresh" | "clear";
+  resource_kind?: "action" | "goal" | "location" | "contact" | "csv";
+  operation?: "create" | "update" | "status_update" | "add_evidence" | "save" | "clear";
+  status_category?: "registered" | "in_progress" | "completed" | "cancelled";
   origin?: "map" | "ranking" | "search" | "investigation";
   territory_level?: "district" | "neighborhood";
   rank_bucket?: "top_20" | "middle" | "bottom";
@@ -54,7 +68,7 @@ export type AnalyticsEvent = {
   from_level?: "district" | "neighborhood";
   to_level?: "district" | "neighborhood";
   year?: number;
-  category_id?: string;
+  category_id?: typeof CATEGORY_IDS[number];
   view?: "locations" | "people";
   outcome?: "success" | "invalid" | "failure";
   row_count_bucket?: "zero" | "1_99" | "100_999" | "1000_plus";
@@ -75,7 +89,7 @@ const FIELDS = new Set<keyof AnalyticsEvent>([
   "screen_id", "tab_id", "actor_id", "account_id", "action_id", "overlay_id",
   "active_overlay_ids", "active_overlay_ids_after", "feature_id", "change", "visibility_state",
   "duration_seconds", "recent_input_bucket", "result_scope", "result", "action_type",
-  "resource_kind", "operation", "origin", "territory_level", "rank_bucket", "indicator_id",
+  "resource_kind", "operation", "status_category", "origin", "territory_level", "rank_bucket", "indicator_id",
   "previous_indicator_id", "from_level", "to_level", "year", "category_id", "view", "outcome",
   "row_count_bucket", "matched_records_bucket", "trigger", "source_id", "freshness_bucket", "step_id",
 ]);
@@ -93,10 +107,13 @@ const ENUMS: Partial<Record<keyof AnalyticsEvent, readonly string[]>> = {
   matched_records_bucket: ["zero", "1_99", "100_999", "1000_plus"],
   indicator_id: ["priority", "sanitation", "rainfall", "tide", "epidemiology"],
   previous_indicator_id: ["priority", "sanitation", "rainfall", "tide", "epidemiology"],
-  action_type: ["create", "edit", "status_update", "add_evidence", "save_goal", "import_csv", "refresh", "clear"],
-  resource_kind: ["action", "goal", "communication", "csv"],
-  operation: ["create", "edit", "status_update", "add_evidence", "save", "clear"],
+  action_type: ["create", "edit", "status_update", "add_evidence", "save_goal", "csv_import", "source_refresh", "clear"],
+  resource_kind: ["action", "goal", "location", "contact", "csv"],
+  operation: ["create", "update", "status_update", "add_evidence", "save", "clear"],
+  status_category: ["registered", "in_progress", "completed", "cancelled"],
   source_id: ["rainfall", "tide", "epidemiology", "civil_defense"],
+  category_id: CATEGORY_IDS,
+  step_id: ["step_1", "step_2", "step_3", "step_4", "step_5", "step_6"],
 };
 
 const REQUIRED: Partial<Record<EventName, readonly (keyof AnalyticsEvent)[]>> = {
@@ -107,6 +124,7 @@ const REQUIRED: Partial<Record<EventName, readonly (keyof AnalyticsEvent)[]>> = 
   local_record_saved: ["action_id", "feature_id", "resource_kind", "operation", "result_scope", "result"],
   local_record_save_failed: ["action_id", "feature_id", "resource_kind", "operation", "result_scope", "result"],
   csv_import_result: ["action_id", "outcome", "row_count_bucket", "matched_records_bucket", "result_scope"],
+  source_refresh_result: ["trigger", "outcome"],
   territory_selected: ["origin", "territory_level"],
 };
 
@@ -135,6 +153,8 @@ export function validateAnalyticsEvent(value: unknown): AnalyticsEvent {
   for (const key of REQUIRED[event.event_name as EventName] ?? []) if (event[key] === undefined) throw new Error(`Campo ausente: ${key}`);
   if (event.event_name === "exposure_checkpoint" && event.visibility_state !== "visible") throw new Error("Checkpoint oculto");
   if ((event.event_name === "local_record_saved" || event.event_name === "local_record_save_failed") && event.result_scope !== "browser_local") throw new Error("Registro local sem escopo local");
+  if (event.event_name === "local_record_saved" && event.result !== "success") throw new Error("Resultado de salvamento inconsistente");
+  if (event.event_name === "local_record_save_failed" && event.result !== "failure") throw new Error("Resultado de falha inconsistente");
   if ((event.event_name === "csv_import_result" || event.event_name === "local_record_cleared") && event.result_scope !== "browser_local") throw new Error("Resultado local sem escopo local");
   return event as AnalyticsEvent;
 }
