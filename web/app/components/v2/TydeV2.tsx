@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   Activity,
   AlertTriangle,
@@ -17,6 +18,7 @@ import {
   History,
   ListFilter,
   MapPinned,
+  MessageCircleQuestion,
   Moon,
   PlugZap,
   RadioTower,
@@ -651,6 +653,7 @@ export function TydeV2({
         </div>
         <NeighborhoodCommand key={territoryView} items={territoryCommands} selectedCode={selected.code} scope={territoryView} onSelect={(code) => selectNeighborhood(code, "busca")} />
         <div className="v2-command-actions">
+          <Link href="/assistant" className="v2-tutorial-trigger v2-assistant-link" aria-label="Abrir assistente documental"><MessageCircleQuestion size={18} /><span>Assistente</span></Link>
           <button type="button" className="v2-tutorial-trigger" onClick={openTutorial} aria-label="Abrir tutorial" data-testid="v2-tutorial-trigger"><BookOpen size={18} /><span>Tutorial</span></button>
           <button type="button" className="v2-square-button" onClick={() => refreshSources()} disabled={refreshStatus === "loading"} aria-label="Atualizar chuva e testar fontes" title="Atualizar chuva e testar fontes" data-testid="v2-refresh-sources"><RefreshCw size={18} className={refreshStatus === "loading" ? "is-spinning" : ""} /></button>
           <button type="button" className="v2-square-button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Ativar tema ${theme === "light" ? "escuro" : "claro"}`} title={`Tema ${theme === "light" ? "escuro" : "claro"}`} data-testid="v2-theme-toggle">{theme === "light" ? <Moon size={18} /> : <Sun size={18} />}</button>
@@ -689,7 +692,7 @@ export function TydeV2({
           <div className="v2-dashboard-cards">
             <div className="v2-territory-identity">
               <span className={`v2-score ${priorityTone(selectedPriority)}`}>{selectedPriority?.priorityScore ?? "—"}</span>
-              <div><small>Índice Tyde · {selectedPriority?.priorityScore ?? "—"}/100</small><h2>{selected.name}</h2><p>{priorityLabel(selectedPriority)} · #{selectedPriority?.position ?? "—"} de {activeRanking.length}{territoryView === "district" ? ` · ${districtNeighborhoodCodes.length} bairros` : ""}</p>{firstDistrictNeighborhood ? <button type="button" className="v2-district-drilldown" aria-label={`Investigar ${selected.name} por bairro e atendimentos`} onClick={openInvestigation}>Investigar distrito <ArrowUpRight size={12} /></button> : null}</div>
+              <div><small>Índice Tyde · {selectedPriority?.priorityScore ?? "—"}/100</small><h2>{selected.name}</h2><p>{priorityLabel(selectedPriority)} · #{selectedPriority?.position ?? "—"} de {activeRanking.length}{territoryView === "district" ? ` · ${districtNeighborhoodCodes.length} bairros` : ""}</p><div className="v2-district-action-slot">{firstDistrictNeighborhood ? <button type="button" className="v2-district-drilldown" aria-label={`Investigar ${selected.name} por bairro e atendimentos`} onClick={openInvestigation}>Investigar distrito <ArrowUpRight size={12} /></button> : null}</div></div>
             </div>
             <div className="v2-dock-metrics">
               <div className="v2-metric-item is-sanitation"><span className="v2-metric-icon"><Droplets size={19} /></span><span className="v2-metric-copy"><small>Saneamento</small><strong>{formatNumber(selected.sanitation.index, 1)}<em>%</em></strong></span></div>

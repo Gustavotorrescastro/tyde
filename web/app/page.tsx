@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   ChevronDown,
   ChevronsLeft,
@@ -241,6 +242,7 @@ export default function NeighborhoodIndicatorsDashboard() {
         <div className="network-brand" aria-label="TYDE"><span className="network-logo-image" aria-hidden="true" /></div>
         <div className="network-header-actions">
           <span className="header-update"><Radio size={13} /> 94 bairros · 4 indicadores padronizados</span>
+          <Link href="/assistant" className="version-toggle">Assistente</Link>
           <button type="button" className="version-toggle" onClick={() => setAppVersion("v2")} aria-label="Abrir a versão operacional V2">V2 operacional</button>
           <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"} title={theme === "dark" ? "Tema claro" : "Tema escuro"}>
             <Sun size={16} className="theme-sun" />
