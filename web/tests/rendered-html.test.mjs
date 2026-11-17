@@ -239,7 +239,7 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.doesNotMatch(globalStyles, /\.network-workspace\s*\{[^}]*transition\s*:/);
   assert.equal(displayCollection.features.length, 94);
   assert.ok(Buffer.byteLength(displayGeometry) < 400_000, "a malha visual deve permanecer leve");
-  assert.equal(packageConfig.scripts["data:sync"], "npm run data:territory && npm run data:context");
+  assert.equal(packageConfig.scripts["data:sync"], "npm run data:territory && npm run data:context && node scripts/sync-civil-defense.mjs && node scripts/sync-tide.mjs");
 
   for (const layerId of [
     "neighborhood-context-fill",
