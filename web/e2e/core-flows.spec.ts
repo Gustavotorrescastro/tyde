@@ -85,7 +85,9 @@ test("registra uma ação territorial e a recupera após recarregar", async ({ p
 test("rejeita ano sem base oficial na API de ocorrências", async ({ request }) => {
   const response = await request.get("/api/public/occurrences?year=2022");
   expect(response.status()).toBe(400);
-  expect(await response.json()).toEqual({ error: "Escolha 2023 ou 2024." });
+  const payload = await response.json();
+  expect(payload.error).toBe("Ano sem base anual válida da Defesa Civil.");
+  expect(payload.availableYears).toContain(2024);
 });
 
 test("entrega atendimentos para investigar distritos", async ({ request }) => {
