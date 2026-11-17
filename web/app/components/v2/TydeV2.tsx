@@ -33,8 +33,7 @@ import {
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import InteractiveMap, { type NeighborhoodCollection } from "../InteractiveMap";
 import { aggregateCivilDefenseCsv, CIVIL_DEFENSE_CATEGORIES } from "../../../lib/civil-defense-occurrences.js";
-import Snapshot2023 from "../../../data/civil-defense-2023.json";
-import Snapshot2024 from "../../../data/civil-defense-2024.json";
+import CivilDefenseSnapshotManifest from "../../civil-defense-snapshots.json";
 import { DistrictInvestigation, countForCategory, type InvestigationNeighborhood, type OccurrenceEvidence } from "./DistrictInvestigation";
 import type { MonitorEvent } from "./LiveMonitor";
 import { NeighborhoodCommand, type NeighborhoodCommandItem } from "./NeighborhoodCommand";
@@ -54,10 +53,9 @@ const ProgressPanel = lazy(() => import("./ProgressPanel").then((module) => ({ d
 const GoalsPanel = lazy(() => import("./GoalsPanel").then((module) => ({ default: module.GoalsPanel })));
 const TerritorialActionsPanel = lazy(() => import("./TerritorialActionsPanel").then((module) => ({ default: module.TerritorialActionsPanel })));
 
-const occurrenceSnapshots: Record<number, OccurrenceEvidence> = {
-  2023: Snapshot2023 as OccurrenceEvidence,
-  2024: Snapshot2024 as OccurrenceEvidence,
-};
+const occurrenceSnapshots = CivilDefenseSnapshotManifest.snapshots as Record<number, OccurrenceEvidence>;
+const occurrenceYears = Object.keys(occurrenceSnapshots).map(Number).sort((left, right) => right - left);
+const latestOccurrenceYear = occurrenceYears[0] ?? new Date().getUTCFullYear();
 
 export type TydeV2Theme = "light" | "dark";
 export type TydeV2Indicator = "priority" | "sanitation" | "rainfall" | "epidemiology" | "tide";
@@ -203,7 +201,7 @@ export function TydeV2({
   const [investigationOpen, setInvestigationOpen] = useState(false);
   const [actionPanelOpen, setActionPanelOpen] = useState(false);
   const [actionNeighborhoodCode, setActionNeighborhoodCode] = useState<string | null>(null);
-  const [investigationYear, setInvestigationYear] = useState(2024);
+  const [investigationYear, setInvestigationYear] = useState(latestOccurrenceYear);
   const [investigationCategory, setInvestigationCategory] = useState("all");
   const [investigationEvidenceByYear, setInvestigationEvidenceByYear] = useState<Record<number, OccurrenceEvidence>>(occurrenceSnapshots);
   const investigationEvidence = investigationEvidenceByYear[investigationYear] ?? null;
@@ -292,7 +290,7 @@ export function TydeV2({
 
   useEffect(() => {
     let active = true;
-    for (const year of [2023, 2024]) {
+    for (const year of occurrenceYears) {
       if (investigationRefresh === 0) {
         try {
           const saved = window.localStorage.getItem(`tyde-civil-defense-${year}`);
@@ -561,7 +559,7 @@ export function TydeV2({
   const firstDistrictNeighborhood = priorityRanking.find((item) => districtNeighborhoodSet.has(item.code))?.code;
 
   const activeSources = [
-    { id: "sanitation", label: "Saneamento", meta: `${territoryView === "district" ? "Bairros → distrito" : "Bairro"} · Censo 2022 · em cache`, url: contextData.metadata.sources.sanitation.url },
+    { id: "sanitation", label: "Saneamento", meta: `${territoryView === "district" ? "Bairros → distrito" : "Bairro"} · IBGE população ${contextData.metadata.sources.population.fileDate} / saneamento ${contextData.metadata.sources.sanitation.fileDate} · em cache`, url: contextData.metadata.sources.sanitation.url },
     { id: "rainfall", label: "Chuva", meta: `${territoryView === "district" ? "Estações → bairros → distrito" : "Estações → bairro"} · snapshot`, url: contextData.metadata.sources.rainfall.url },
     { id: "epidemiology", label: "Epidemiologia", meta: `${territoryView === "district" ? "Bairros → distrito" : "Bairro"} · ${selected.epidemiology.period.startYear}–${selected.epidemiology.period.endYear} · histórico`, url: contextData.metadata.sources.epidemiology.url },
     { id: "tide", label: "Maré", meta: `${tideSource.station} · previsão anual`, url: tideSource.url },
@@ -731,6 +729,7 @@ export function TydeV2({
               neighborhoods={investigationNeighborhoods}
               evidence={investigationEvidence}
               year={investigationYear}
+              years={occurrenceYears}
               category={investigationCategory}
               selectedCode={inspectedNeighborhoodCode}
               onYearChange={(year) => { if (year !== investigationYear) qa.emit({ event_name: "investigation_year_changed", feature_id: "district_investigation", year }); setInvestigationYear(year); setInspectedNeighborhoodCode(null); }}

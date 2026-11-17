@@ -182,7 +182,7 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
 
   assert.match(page, /recife-neighborhoods-map\.json/);
   assert.match(page, /neighborhood-context\.json/);
-  assert.match(page, /tide-2026\.json/);
+  assert.match(page, /tide-latest\.json/);
   assert.match(page, /coverageBandFor/);
   assert.match(page, /tideAt/);
   assert.match(page, /buildPriorityRanking/);

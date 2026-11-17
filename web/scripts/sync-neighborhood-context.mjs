@@ -2,11 +2,10 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { unzipSync } from "fflate";
 import { fetchApacRainfall } from "../lib/apac-client.js";
 import { APAC_LAYER_URL, rainfallFromApac } from "../lib/live-rainfall.js";
+import { fetchWithRetry } from "./lib/retry.mjs";
 
 const RECIFE_IBGE_CODE = "2611606";
-const IBGE_BASE = "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/Agregados_por_Bairro_csv";
-const IBGE_BASIC_URL = `${IBGE_BASE}/Agregados_por_bairros_basico_BR_20260520.zip`;
-const IBGE_SANITATION_URL = `${IBGE_BASE}/Agregados_por_bairros_caracteristicas_domicilio2_BR_20250417.zip`;
+const IBGE_BASE = "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/Agregados_por_Bairro_csv/";
 const RECIFE_HEALTH_PACKAGE = "https://dados.recife.pe.gov.br/api/3/action/package_show?id=casos-de-dengue-zika-e-chikungunya";
 const DATASTORE_SEARCH = "https://dados.recife.pe.gov.br/api/3/action/datastore_search";
 const GEOGRAPHY_URL = new URL("../app/recife-neighborhoods.json", import.meta.url);
@@ -101,18 +100,32 @@ function parseCsvLine(line) {
 }
 
 async function fetchJson(url) {
-  const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45_000) });
+  const response = await fetchWithRetry(url, { headers: { Accept: "application/json" } }, { timeoutMs: 45_000 });
   if (!response.ok) throw new Error(`HTTP ${response.status} while fetching ${url}`);
   return response.json();
 }
 
+async function fetchText(url) {
+  const response = await fetchWithRetry(url, { headers: { Accept: "text/html, text/plain" } }, { timeoutMs: 45_000 });
+  if (!response.ok) throw new Error(`HTTP ${response.status} while fetching ${url}`);
+  return response.text();
+}
+
 async function fetchZipCsv(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(90_000) });
+  const response = await fetchWithRetry(url, {}, { timeoutMs: 90_000 });
   if (!response.ok) throw new Error(`HTTP ${response.status} while fetching ${url}`);
   const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
   const csvEntry = Object.entries(archive).find(([name]) => name.toLowerCase().endsWith(".csv"));
   invariant(csvEntry, `ZIP has no CSV: ${url}`);
   return new TextDecoder("windows-1252").decode(csvEntry[1]);
+}
+
+function latestIbgeFile(directoryHtml, prefix) {
+  const pattern = new RegExp(`${prefix}_BR_(\\d{8})\\.zip`, "g");
+  const matches = [...directoryHtml.matchAll(pattern)].map((match) => ({ filename: match[0], date: match[1] }));
+  matches.sort((left, right) => right.date.localeCompare(left.date));
+  invariant(matches.length > 0, `IBGE file not found in directory listing: ${prefix}`);
+  return { filename: matches[0].filename, date: matches[0].date, url: new URL(matches[0].filename, IBGE_BASE).toString() };
 }
 
 function rowsForRecife(csv) {
@@ -208,6 +221,11 @@ const geography = JSON.parse(await readFile(GEOGRAPHY_URL, "utf8"));
 const officialNames = new Map(geography.features.map((feature) => [normalizeName(feature.properties.name), feature.properties.name]));
 
 console.log("IBGE: downloading neighborhood population and sanitation aggregates...");
+const ibgeDirectory = await fetchText(IBGE_BASE);
+const ibgeBasic = latestIbgeFile(ibgeDirectory, "Agregados_por_bairros_basico");
+const ibgeSanitation = latestIbgeFile(ibgeDirectory, "Agregados_por_bairros_caracteristicas_domicilio2");
+const IBGE_BASIC_URL = ibgeBasic.url;
+const IBGE_SANITATION_URL = ibgeSanitation.url;
 const [basicCsv, sanitationCsv] = await Promise.all([fetchZipCsv(IBGE_BASIC_URL), fetchZipCsv(IBGE_SANITATION_URL)]);
 const basicRows = rowsForRecife(basicCsv);
 const sanitationRows = rowsForRecife(sanitationCsv);
@@ -321,9 +339,17 @@ const payload = {
     neighborhoodCount: neighborhoods.length,
     methodologyVersion: "1.1.0",
     sources: {
+      population: {
+        name: "IBGE - Censo Demográfico 2022, Agregados por Bairros",
+        url: IBGE_BASIC_URL,
+        fileDate: ibgeBasic.date,
+        granularity: "NEIGHBORHOOD",
+        referenceYear: 2022,
+      },
       sanitation: {
         name: "IBGE - Censo Demográfico 2022, Agregados por Bairros",
         url: IBGE_SANITATION_URL,
+        fileDate: ibgeSanitation.date,
         granularity: "NEIGHBORHOOD",
         calculation: "Média simples das coberturas de rede geral de água, esgotamento adequado (rede/pluvial ou fossa ligada à rede) e coleta de lixo.",
       },

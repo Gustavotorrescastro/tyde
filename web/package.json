@@ -19,7 +19,7 @@
     "db:generate": "drizzle-kit generate",
     "data:territory": "node scripts/sync-recife-neighborhoods.mjs && node scripts/sync-recife-districts.mjs",
     "data:context": "node scripts/sync-neighborhood-context.mjs",
-    "data:sync": "npm run data:territory && npm run data:context",
+    "data:sync": "npm run data:territory && npm run data:context && node scripts/sync-civil-defense.mjs && node scripts/sync-tide.mjs",
     "data:epidemiology": "node scripts/sync-epidemiology.mjs"
   },
   "dependencies": {

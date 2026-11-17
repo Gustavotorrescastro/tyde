@@ -1,11 +1,9 @@
 import { writeFile } from "node:fs/promises";
 import neighborhoods from "../app/recife-neighborhoods.json" with { type: "json" };
 import { buildDisplayGeometry } from "./lib/display-geometry.mjs";
+import { fetchWithRetry } from "./lib/retry.mjs";
 
-const GEOMETRY_URL = "https://dados.recife.pe.gov.br/dataset/09ae25d3-7330-4fff-af57-9e9191a4c2f6/resource/8d43533d-100b-4de2-9b08-65703d910320/download/distritos-sanitarios-do-recife.geojson";
-const MEMBERSHIP_URL = "https://dados.recife.pe.gov.br/api/3/action/datastore_search?resource_id=d8d649d6-5bf7-44af-9686-436162766037&limit=500";
-const GEOMETRY_PAGE = "https://dados.recife.pe.gov.br/dataset/distritos-sanitarios/resource/8d43533d-100b-4de2-9b08-65703d910320";
-const MEMBERSHIP_PAGE = "https://dados.recife.pe.gov.br/dataset/distritos-sanitarios/resource/d8d649d6-5bf7-44af-9686-436162766037";
+const PACKAGE_URL = "https://dados.recife.pe.gov.br/api/3/action/package_show?id=distritos-sanitarios";
 const OFFICIAL_MEMBERSHIP_PAGE = "https://www2.recife.pe.gov.br/servico/localizacao-das-usf";
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
 // A tabela CSV atribui quase todos os bairros do DS VII ao VIII e vice-versa.
@@ -30,10 +28,28 @@ function normalize(name) {
 }
 
 async function getJson(url) {
-  const response = await fetch(url, { headers: { Accept: "application/json, application/geo+json" }, signal: AbortSignal.timeout(30_000) });
+  const response = await fetchWithRetry(url, { headers: { Accept: "application/json, application/geo+json" } }, { timeoutMs: 45_000 });
   invariant(response.ok, `download falhou (${response.status}): ${url}`);
   return response.json();
 }
+
+const catalog = await getJson(PACKAGE_URL);
+invariant(catalog.success && Array.isArray(catalog.result?.resources), "catálogo CKAN de distritos indisponível");
+const latestResource = (predicate, label) => {
+  const resource = catalog.result.resources
+    .filter((item) => predicate(item) && item.id)
+    .sort((left, right) => String(right.last_modified ?? "").localeCompare(String(left.last_modified ?? "")))[0];
+  invariant(resource, `recurso oficial não encontrado: ${label}`);
+  return resource;
+};
+const geometryResource = latestResource((item) => item.name === "Distritos Sanitários do Recife" && item.format?.toLowerCase() === "geojson" && item.url, "malha dos distritos");
+const membershipResource = latestResource((item) => item.name === "Distritos Sanitários - descrição dos bairros" && item.format?.toLowerCase() === "csv", "vínculo bairro–distrito");
+const GEOMETRY_URL = geometryResource.url;
+const MEMBERSHIP_URL = new URL("https://dados.recife.pe.gov.br/api/3/action/datastore_search");
+MEMBERSHIP_URL.searchParams.set("resource_id", membershipResource.id);
+MEMBERSHIP_URL.searchParams.set("limit", "500");
+const GEOMETRY_PAGE = `https://dados.recife.pe.gov.br/dataset/distritos-sanitarios/resource/${geometryResource.id}`;
+const MEMBERSHIP_PAGE = `https://dados.recife.pe.gov.br/dataset/distritos-sanitarios/resource/${membershipResource.id}`;
 
 const [geometry, membership] = await Promise.all([getJson(GEOMETRY_URL), getJson(MEMBERSHIP_URL)]);
 invariant(geometry?.type === "FeatureCollection" && geometry.features?.length === 8, "malha não contém 8 distritos");
@@ -89,6 +105,7 @@ const collection = {
     membershipUrl: MEMBERSHIP_URL,
     membershipPage: MEMBERSHIP_PAGE,
     membershipReconciliationUrl: OFFICIAL_MEMBERSHIP_PAGE,
+    dataUpdatedAt: [geometryResource.last_modified, membershipResource.last_modified].filter(Boolean).sort().at(-1) ?? null,
     synchronizedAt: new Date().toISOString(),
     districtCount: 8,
     neighborhoodCount: 94,

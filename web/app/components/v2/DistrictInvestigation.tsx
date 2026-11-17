@@ -32,6 +32,7 @@ type Props = {
   neighborhoods: InvestigationNeighborhood[];
   evidence: OccurrenceEvidence | null;
   year: number;
+  years: number[];
   category: string;
   selectedCode: string | null;
   onYearChange: (year: number) => void;
@@ -52,7 +53,7 @@ function formatConsultationDate(value: string) {
   return Number.isNaN(date.getTime()) ? "data não identificada" : date.toLocaleString("pt-BR");
 }
 
-export function DistrictInvestigation({ districtName, neighborhoods, evidence, year, category, selectedCode, onYearChange, onCategoryChange, onSelect, onCreateAction, onImport, onClearImport, onClose }: Props) {
+export function DistrictInvestigation({ districtName, neighborhoods, evidence, year, years, category, selectedCode, onYearChange, onCategoryChange, onSelect, onCreateAction, onImport, onClearImport, onClose }: Props) {
   const [importError, setImportError] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const dragRef = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
@@ -168,7 +169,7 @@ export function DistrictInvestigation({ districtName, neighborhoods, evidence, y
     </div>
     <p className="v2-investigation-intro">Compare a prioridade dos bairros com atendimentos registrados pela Defesa Civil.</p>
     <div className="v2-investigation-filters">
-      <label>Ano<select value={year} onChange={(event) => onYearChange(Number(event.target.value))} aria-label="Ano dos atendimentos"><option value={2024}>2024</option><option value={2023}>2023</option></select></label>
+      <label>Ano<select value={year} onChange={(event) => onYearChange(Number(event.target.value))} aria-label="Ano dos atendimentos">{years.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
       <label>Tipo<select value={category} onChange={(event) => onCategoryChange(event.target.value)} aria-label="Tipo de atendimento"><option value="all">Todos os atendimentos</option>{CIVIL_DEFENSE_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
     </div>
     <div className="v2-investigation-import"><FileUp size={15} /><span>Tem o CSV oficial de {year}?</span><label>Importar arquivo<input type="file" accept=".csv,text/csv" aria-label={`Importar CSV de atendimentos de ${year}`} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); event.target.value = ""; }} /></label></div>

@@ -33,9 +33,9 @@ Se a APAC falhar ou publicar menos de três estações recentes, o painel manté
 
 ## 3. Altura da maré
 
-Fonte: Centro de Hidrografia da Marinha, Tábua de Maré 2026 do Porto do Recife.
+Fonte: Centro de Hidrografia da Marinha, tábua anual mais recente disponível para o Porto do Recife.
 
-Os eventos oficiais de preamar e baixa-mar são extraídos do PDF anual e validados para os 365 dias. Entre dois extremos, a aplicação usa uma meia onda cossenoidal para estimar a altura no horário da fotografia de dados.
+O sincronizador consulta o PDF oficial diariamente, identifica o ano impresso na tábua, extrai os eventos de preamar e baixa-mar e valida todos os dias do ano, incluindo 29 de fevereiro em anos bissextos. Até a edição do ano corrente ser publicada, mantém a última edição anual válida. Entre dois extremos, a aplicação usa uma meia onda cossenoidal para estimar a altura no horário da fotografia de dados.
 
 Todos os bairros exibem a mesma referência do Porto do Recife, o mesmo datum da Carta Náutica 902 e o próximo extremo previsto. A aplicação não inventa diferenças de maré por bairro.
 
@@ -76,5 +76,8 @@ npm --prefix web run lint
 npm --prefix web test
 ```
 
-O sincronizador interrompe a geração quando encontra cobertura territorial incompleta, população inválida, menos de três estações pluviométricas recentes ou ausência dos campos necessários nos recursos epidemiológicos.
-A rotina em `.github/workflows/sync-neighborhood-data.yml` executa o sincronizador diariamente e publica um novo ciclo somente após os testes passarem. Ela precisa estar habilitada no repositório para que as fontes de publicação periódica sejam renovadas no deploy.
+O sincronizador seleciona diariamente o arquivo de população e o de saneamento mais recentes no diretório oficial do IBGE, descobre os recursos ativos de epidemiologia e atualiza bairros e distritos pela API CKAN. Também reavalia os arquivos anuais da Defesa Civil, publica somente anos com registros válidos daquele ano e extrai a tábua anual mais recente do CHM. A atualização da tábua requer Python com as dependências de `web/scripts/requirements-data.txt`.
+
+O sincronizador interrompe a geração quando encontra cobertura territorial incompleta, população inválida, menos de três estações pluviométricas recentes ou ausência dos campos necessários nos recursos epidemiológicos. O arquivo anual da Defesa Civil que não contém registros daquele ano é descartado, mesmo quando publicado no catálogo com o nome do ano.
+
+A rotina em `.github/workflows/sync-neighborhood-data.yml` executa o ciclo diariamente às 08:17 UTC (05:17 no Recife durante o horário UTC−3) e publica um novo ciclo somente após lint, typecheck, testes unitários e testes de navegador passarem. O workflow precisa estar habilitado e as alterações desta revisão precisam chegar ao repositório remoto para que as novas integrações passem a ser sincronizadas automaticamente.

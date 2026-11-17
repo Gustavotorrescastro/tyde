@@ -1,11 +1,9 @@
 import { writeFile } from "node:fs/promises";
 import { buildDisplayGeometry } from "./lib/display-geometry.mjs";
+import { fetchWithRetry } from "./lib/retry.mjs";
 
 const EXPECTED_NEIGHBORHOOD_COUNT = 94;
-const SOURCE_URL =
-  "https://dados.recife.pe.gov.br/dataset/1702c764-ec7a-4ef0-9861-8acd0e40c819/resource/5c67ce14-1799-40c4-a37c-9daa04d1761c/download/bairros-do-recife.geojson";
-const RESOURCE_PAGE =
-  "https://dados.recife.pe.gov.br/dataset/1702c764-ec7a-4ef0-9861-8acd0e40c819/resource/5c67ce14-1799-40c4-a37c-9daa04d1761c";
+const PACKAGE_URL = "https://dados.recife.pe.gov.br/api/3/action/package_show?id=area-urbana";
 const OUTPUT_URL = new URL("../app/recife-neighborhoods.json", import.meta.url);
 const DISPLAY_OUTPUT_URL = new URL("../app/recife-neighborhoods-map.json", import.meta.url);
 
@@ -13,19 +11,26 @@ function invariant(condition, message) {
   if (!condition) throw new Error(`GeoJSON dos bairros inválido: ${message}`);
 }
 
-async function downloadGeoJson() {
-  const response = await fetch(SOURCE_URL, {
+async function getJson(url) {
+  const response = await fetchWithRetry(url, {
     headers: { Accept: "application/geo+json, application/json" },
-    signal: AbortSignal.timeout(30_000),
-  });
+  }, { timeoutMs: 45_000 });
 
   if (!response.ok) {
-    throw new Error(
-      `Não foi possível baixar os bairros do Recife: ${response.status} ${response.statusText}`,
-    );
+    throw new Error(`Não foi possível consultar a fonte dos bairros: ${response.status} ${response.statusText}`);
   }
 
   return response.json();
+}
+
+async function resolveNeighborhoodResource() {
+  const catalog = await getJson(PACKAGE_URL);
+  invariant(catalog.success && Array.isArray(catalog.result?.resources), "catálogo CKAN indisponível");
+  const resource = catalog.result.resources
+    .filter((item) => item.name === "Bairros do Recife" && item.format?.toLowerCase() === "geojson" && item.url)
+    .sort((left, right) => String(right.last_modified ?? "").localeCompare(String(left.last_modified ?? "")))[0];
+  invariant(resource, "GeoJSON oficial dos bairros não encontrado no catálogo CKAN");
+  return resource;
 }
 
 function finiteNumber(value, field, code) {
@@ -99,7 +104,12 @@ function calculateBoundingBox(features) {
   return bbox;
 }
 
-const source = await downloadGeoJson();
+const resource = await resolveNeighborhoodResource();
+const sourceResponse = await fetchWithRetry(resource.url, {
+  headers: { Accept: "application/geo+json, application/json" },
+}, { timeoutMs: 60_000 });
+invariant(sourceResponse.ok, `download falhou (${sourceResponse.status} ${sourceResponse.statusText})`);
+const source = await sourceResponse.json();
 
 invariant(source?.type === "FeatureCollection", "a raiz não é uma FeatureCollection");
 invariant(Array.isArray(source.features), "features ausentes");
@@ -123,9 +133,9 @@ const snapshot = {
   bbox: calculateBoundingBox(features),
   metadata: {
     source: "Prefeitura do Recife — Portal de Dados Abertos",
-    sourceUrl: SOURCE_URL,
-    resourcePage: RESOURCE_PAGE,
-    dataUpdatedAt: "2026-03-02",
+    sourceUrl: resource.url,
+    resourcePage: `https://dados.recife.pe.gov.br/dataset/area-urbana/resource/${resource.id}`,
+    dataUpdatedAt: resource.last_modified?.slice(0, 10) ?? null,
     synchronizedAt: new Date().toISOString(),
     license: "ODbL-1.0",
     neighborhoodCount: features.length,

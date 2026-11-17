@@ -2,13 +2,14 @@ import { fetchApacUrl } from "../../../../lib/apac-client.js";
 import { checkChmTidePdf } from "../../../../lib/chm-client.js";
 import { getLiveRainfall } from "../../../../lib/server/live-rainfall";
 import { isRecentObservation, latestSedecResource, recifeTimestamp } from "../../../../lib/source-health.js";
+import NeighborhoodContextJson from "../../../neighborhood-context.json";
 
 export const runtime = "nodejs";
 
 const SOURCES = [
   {
     id: "sanitation",
-    url: "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/Agregados_por_Bairro_csv/Agregados_por_bairros_caracteristicas_domicilio2_BR_20250417.zip",
+    url: NeighborhoodContextJson.metadata.sources.sanitation.url,
   },
   {
     id: "rainfall",

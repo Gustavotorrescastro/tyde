@@ -45,7 +45,8 @@ export type NeighborhoodContextDataset = {
     neighborhoodCount: number;
     methodologyVersion: string;
     sources: {
-      sanitation: { name: string; url: string; granularity: string; calculation: string };
+      population: { name: string; url: string; fileDate: string; granularity: string; referenceYear: number };
+      sanitation: { name: string; url: string; fileDate: string; granularity: string; calculation: string };
       rainfall: { name: string; url: string; granularity: string; stationCount: number };
       epidemiology: {
         name: string;
@@ -73,6 +74,7 @@ export type TideDataset = {
     meanLevelMeters: number;
     year: number;
     sourceUrl: string;
+    sourceSha256?: string;
     method: string;
   };
   events: TideEvent[];

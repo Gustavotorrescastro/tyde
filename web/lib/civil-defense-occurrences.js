@@ -95,7 +95,7 @@ function isoDate(value) {
  * @param {Array<{code: string, name: string}>} neighborhoods
  */
 export function aggregateCivilDefenseCsv(csv, year, neighborhoods) {
-  if (![2023, 2024].includes(year)) throw new Error("Ano de atendimentos não suportado");
+  if (!Number.isInteger(year) || year < 2014 || year > 2099) throw new Error("Ano de atendimentos não suportado");
   const codeByName = new Map(neighborhoods.map((item) => [normalizeTerritoryName(item.name), item.code]));
   /** @type {Map<string, {code: string, total: number, categories: Record<string, number>}>} */
   const records = new Map();

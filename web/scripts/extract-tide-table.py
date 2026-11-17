@@ -7,9 +7,11 @@ geometry instead of relying on the ambiguous plain-text reading order.
 from __future__ import annotations
 
 import argparse
+import calendar
+import hashlib
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pdfplumber
@@ -31,7 +33,7 @@ def closest(words: list[dict], x: float, top: float, x_tolerance: float, top_tol
     return min(candidates, key=lambda word: abs(float(word["top"]) - top), default=None)
 
 
-def extract_lane(words: list[dict], month: int, day_x: float, time_x: float, height_x: float):
+def extract_lane(words: list[dict], year: int, month: int, day_x: float, time_x: float, height_x: float):
     day_words = sorted(
         [
             word
@@ -76,7 +78,7 @@ def extract_lane(words: list[dict], month: int, day_x: float, time_x: float, hei
             time_value = time_match.group(1)
             hour = int(time_value[:2])
             minute = int(time_value[2:])
-            instant = datetime(2026, month, day, hour, minute)
+            instant = datetime(year, month, day, hour, minute)
             events.append(
                 {
                     "time": instant.isoformat(timespec="minutes") + "-03:00",
@@ -87,11 +89,21 @@ def extract_lane(words: list[dict], month: int, day_x: float, time_x: float, hei
     return events
 
 
-def extract(pdf_path: Path):
+def extract(pdf_path: Path, minimum_year: int):
     events: list[dict] = []
+    source_sha256 = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
     with pdfplumber.open(pdf_path) as pdf:
         if len(pdf.pages) != 3:
             raise ValueError(f"Expected 3 pages, found {len(pdf.pages)}")
+
+        cover_text = pdf.pages[0].extract_text() or ""
+        year_match = re.search(r"PORTO DO RECIFE.*?-\s*(20\d{2})", cover_text, re.IGNORECASE | re.DOTALL)
+        if not year_match:
+            raise ValueError("Could not identify the year on the official CHM cover")
+        year = int(year_match.group(1))
+        if year < minimum_year:
+            print(f"CHM table is for {year}; waiting for the {minimum_year} edition.")
+            return None
 
         for page_index, page in enumerate(pdf.pages):
             words = page.extract_words()
@@ -115,12 +127,13 @@ def extract(pdf_path: Path):
                 time_x = float(header["x0"])
                 height_x = float(height_header["x0"])
                 day_x = time_x - 20.0
-                events.extend(extract_lane(words, month, day_x, time_x, height_x))
+                events.extend(extract_lane(words, year, month, day_x, time_x, height_x))
 
     events.sort(key=lambda event: event["time"])
     covered_days = {event["time"][:10] for event in events}
-    if len(covered_days) != 365:
-        raise ValueError(f"Expected all 365 days, found {len(covered_days)}")
+    expected_days = 366 if calendar.isleap(year) else 365
+    if len(covered_days) != expected_days:
+        raise ValueError(f"Expected all {expected_days} days, found {len(covered_days)}")
     if not 1_350 <= len(events) <= 1_500:
         raise ValueError(f"Unexpected number of tide events: {len(events)}")
 
@@ -132,8 +145,9 @@ def extract(pdf_path: Path):
             "timezone": "America/Sao_Paulo",
             "referenceDatum": "Nível de redução da Carta Náutica 902",
             "meanLevelMeters": 1.28,
-            "year": 2026,
+            "year": year,
             "sourceUrl": "https://www.marinha.mil.br/chm/sites/www.marinha.mil.br.chm/files/dados_de_mare/24%20-%20PORTO%20DO%20RECIFE%20-%2082%20-%2084.pdf",
+            "sourceSha256": source_sha256,
             "method": "Eventos oficiais de preamar/baixa-mar; interpolação harmônica feita pela aplicação",
         },
         "events": events,
@@ -144,9 +158,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("pdf", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--minimum-year", type=int, default=date.today().year)
     args = parser.parse_args()
 
-    payload = extract(args.pdf)
+    payload = extract(args.pdf, args.minimum_year)
+    if payload is None:
+        return
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"Saved {len(payload['events'])} tide events to {args.output}")

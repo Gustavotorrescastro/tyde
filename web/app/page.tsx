@@ -28,7 +28,7 @@ import "./components/v2/TydeV2.css";
 import NeighborhoodContextJson from "./neighborhood-context.json";
 import RecifeGeometry from "./recife-neighborhoods-map.json";
 import DistrictGeometry from "./recife-districts-map.json";
-import Tide2026Json from "./tide-2026.json";
+import TideLatestJson from "./tide-latest.json";
 import {
   coverageBandFor,
   tideAt,
@@ -44,7 +44,7 @@ type RightPanelView = "ranking" | "details";
 type AppVersion = "v1" | "v2";
 
 const initialContextData = NeighborhoodContextJson as unknown as NeighborhoodContextDataset;
-const tideData = Tide2026Json as unknown as TideDataset;
+const tideData = TideLatestJson as unknown as TideDataset;
 const geography = RecifeGeometry as unknown as NeighborhoodCollection;
 const districtGeography = DistrictGeometry as unknown as NeighborhoodCollection;
 const districtDefinitions = DistrictGeometry.features.map((item) => item.properties) as DistrictDefinition[];
@@ -384,7 +384,7 @@ export default function NeighborhoodIndicatorsDashboard() {
                 <h3>Fontes e rastreabilidade</h3>
                 <a href={contextData.metadata.sources.sanitation.url} target="_blank" rel="noreferrer">IBGE · saneamento por bairro <ExternalLink size={13} /></a>
                 <a href={contextData.metadata.sources.rainfall.url} target="_blank" rel="noreferrer">APAC · chuva acumulada 24 h <ExternalLink size={13} /></a>
-                <a href={tideData.metadata.sourceUrl} target="_blank" rel="noreferrer">CHM · tábua de maré 2026 <ExternalLink size={13} /></a>
+                <a href={tideData.metadata.sourceUrl} target="_blank" rel="noreferrer">CHM · tábua de maré {tideData.metadata.year} <ExternalLink size={13} /></a>
                 <a href={contextData.metadata.sources.epidemiology.url} target="_blank" rel="noreferrer">Dados Recife · histórico epidemiológico <ExternalLink size={13} /></a>
                 <small>Base territorial atualizada em {formatDateTime(contextData.metadata.generatedAt)} · metodologia {contextData.metadata.methodologyVersion}.</small>
               </section>
