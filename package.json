@@ -10,6 +10,6 @@
     "test": "npm --prefix web test"
   },
   "devDependencies": {
-    "next": "16.2.6"
+    "next": "16.4.6"
   }
 }

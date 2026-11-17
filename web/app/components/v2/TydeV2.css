@@ -155,7 +155,6 @@
 .v2-sheet-refresh .is-spinning { animation: v2-spin 850ms linear infinite; }
 
 .v2-tutorial-trigger { min-height: 42px; padding: 0 12px; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--v2-line-strong); border-radius: 6px; color: var(--v2-accent); background: var(--v2-accent-soft); cursor: pointer; }
-.v2-assistant-link { text-decoration: none; }
 .v2-tutorial-trigger span { font-size: 13px; font-weight: 700; }
 .v2-help-tooltip { position: fixed; z-index: 1000; width: min(300px, calc(100vw - 24px)); box-sizing: border-box; padding: 14px 16px; border: 1px solid #465b53; border-radius: 9px; color: #f4f8f5; background: #14271f; box-shadow: 0 12px 30px #0003; font-family: Inter, "Segoe UI", Arial, sans-serif; }
 .v2-help-tooltip strong { display: block; margin-bottom: 6px; font-size: 14px; }

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
 import { access, readFile, stat } from "node:fs/promises";
+import { createServer } from "node:net";
 import test from "node:test";
+import { setTimeout } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 const EXPECTED_RECIFE_BBOX = [
   -35.01683583029423,
@@ -9,15 +13,58 @@ const EXPECTED_RECIFE_BBOX = [
   -7.928995066407805,
 ];
 
+async function availablePort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const { port } = server.address();
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  return port;
+}
+
 async function render() {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
-  const { default: worker } = await import(workerUrl.href);
-  return worker.fetch(
-    new Request("http://localhost/", { headers: { accept: "text/html", host: "localhost" } }),
-    { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } },
-    { waitUntil() {}, passThroughOnException() {} },
+  const port = await availablePort();
+  const worker = spawn(
+    process.execPath,
+    [fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url)),
+      "dev", "--config", "dist/server/wrangler.json", "--port", String(port), "--ip", "127.0.0.1", "--log-level", "error"],
+    { cwd: fileURLToPath(new URL("../", import.meta.url)), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
   );
+  let output = "";
+  for (const stream of [worker.stdout, worker.stderr]) {
+    stream.on("data", (chunk) => { output = `${output}${chunk}`.slice(-3000); });
+  }
+
+  try {
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      if (worker.exitCode !== null || worker.signalCode !== null) {
+        throw new Error(`Wrangler exited before serving the page: ${output}`);
+      }
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/`, {
+          headers: { accept: "text/html" },
+          signal: AbortSignal.timeout(3000),
+        });
+        return {
+          status: response.status,
+          contentType: response.headers.get("content-type"),
+          html: await response.text(),
+        };
+      } catch {
+        await setTimeout(250);
+      }
+    }
+    throw new Error(`Wrangler did not start within 30 seconds: ${output}`);
+  } finally {
+    if (process.platform === "win32" && worker.pid) {
+      spawnSync("taskkill", ["/PID", String(worker.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    } else {
+      worker.kill();
+    }
+  }
 }
 
 function visitCoordinates(coordinates, visitor) {
@@ -42,11 +89,9 @@ function calculateBounds(features) {
 }
 
 test("renderiza a V2 operacional sem atribuição sintética de doença", async () => {
-  const response = await render();
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
-
-  const html = await response.text();
+  const { status, contentType, html } = await render();
+  assert.equal(status, 200);
+  assert.match(contentType ?? "", /^text\/html\b/i);
   const visibleText = html.replace(/<!--.*?-->/g, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
   assert.match(html, /<title>[^<]*Recife[^<]*<\/title>/i);
   assert.match(html, /Prioridade de atenção/i);
