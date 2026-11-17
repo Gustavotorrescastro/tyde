@@ -12,7 +12,7 @@ const STEPS = [
   { target: ".v2-rail-source", title: "Confira a origem dos dados", text: "Fontes reúne as bases, datas de referência e limitações de cada indicador. Confira a atualização antes de interpretar os valores. Você pode abrir este tutorial novamente a qualquer momento." },
 ];
 
-export function DashboardTutorial({ onClose, onStepChanged }: { onClose: () => void; onStepChanged?: (step: number) => void }) {
+export function DashboardTutorial({ onClose }: { onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
@@ -61,7 +61,7 @@ export function DashboardTutorial({ onClose, onStepChanged }: { onClose: () => v
       <header><span><BookOpen size={18} /> Conheça o Tyde</span><button type="button" onClick={onClose} aria-label="Fechar tutorial"><X size={20} /></button></header>
       <div aria-live="polite" aria-atomic="true"><small>Passo {step + 1} de {STEPS.length}</small><h2 id="v2-tutorial-title">{STEPS[step].title}</h2><p id="v2-tutorial-text">{STEPS[step].text}</p></div>
       <div className="v2-tutorial-dots" aria-hidden="true">{STEPS.map((item, index) => <i key={item.title} className={index === step ? "active" : ""} />)}</div>
-      <footer><button type="button" onClick={() => { if (step) { setStep(step - 1); onStepChanged?.(step); } else onClose(); }}>{step ? <><ArrowLeft size={16} /> Voltar</> : "Pular tutorial"}</button><button type="button" className="v2-tutorial-next" onClick={() => { if (step < STEPS.length - 1) { setStep(step + 1); onStepChanged?.(step + 2); } else onClose(); }}>{step < STEPS.length - 1 ? <>Próximo <ArrowRight size={16} /></> : "Concluir"}</button></footer>
+      <footer><button type="button" onClick={() => { if (step) setStep(step - 1); else onClose(); }}>{step ? <><ArrowLeft size={16} /> Voltar</> : "Pular tutorial"}</button><button type="button" className="v2-tutorial-next" onClick={() => { if (step < STEPS.length - 1) setStep(step + 1); else onClose(); }}>{step < STEPS.length - 1 ? <>Próximo <ArrowRight size={16} /></> : "Concluir"}</button></footer>
     </div>
   </dialog>;
 }

@@ -203,8 +203,9 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
       fail("O mapa demorou mais do que o esperado para iniciar.");
     }, 10_000);
 
-    void import("maplibre-gl").then(({ Map, Popup }) => {
+    void import("maplibre-gl").then(({ Map, Popup, setWorkerUrl }) => {
       if (disposed || !containerRef.current || mapRef.current) return;
+      setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
       let map: MapLibreMap;
       try {
         map = new Map({

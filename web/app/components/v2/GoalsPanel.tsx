@@ -4,7 +4,6 @@ import { Check, CircleGauge, Flag, Save, Target, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { NeighborhoodContext } from "../../../lib/neighborhood-context";
 import type { PriorityRankingEntry } from "../../../lib/priority-ranking";
-import type { QaEventInput } from "../../../lib/analytics/qa-probe";
 
 type NeighborhoodGoal = {
   sanitationTarget: number;
@@ -18,8 +17,6 @@ type GoalsPanelProps = {
   selected: NeighborhoodContext;
   priority: PriorityRankingEntry | undefined;
   onSaved?: (goal: NeighborhoodGoal) => void;
-  onAnalytics?: (event: QaEventInput) => void;
-  newActionId?: () => string;
   onClose: () => void;
 };
 
@@ -55,7 +52,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function GoalsPanel({ selected, priority, onSaved, onAnalytics, newActionId, onClose }: GoalsPanelProps) {
+export function GoalsPanel({ selected, priority, onSaved, onClose }: GoalsPanelProps) {
   const initialStored = readGoals()[selected.code];
   const [goal, setGoal] = useState<NeighborhoodGoal>(() => initialStored ?? defaultGoal(selected, priority));
   const [saved, setSaved] = useState(Boolean(initialStored));
@@ -74,8 +71,6 @@ export function GoalsPanel({ selected, priority, onSaved, onAnalytics, newAction
   }
 
   function saveGoal() {
-    const action_id = newActionId?.() ?? crypto.randomUUID();
-    onAnalytics?.({ event_name: "action_started", action_id, feature_id: "territorial_goals", action_type: "save_goal", result_scope: "browser_local" });
     const next = { ...goal, updatedAt: new Date().toISOString() };
     try {
       const goals = readGoals();
@@ -84,11 +79,9 @@ export function GoalsPanel({ selected, priority, onSaved, onAnalytics, newAction
       setGoal(next);
       setSaved(true);
       setError(null);
-      onAnalytics?.({ event_name: "local_record_saved", action_id, feature_id: "territorial_goals", resource_kind: "goal", operation: "save", result_scope: "browser_local", result: "success" });
       onSaved?.(next);
     } catch {
       setError("Não foi possível salvar as metas neste navegador.");
-      onAnalytics?.({ event_name: "local_record_save_failed", action_id, feature_id: "territorial_goals", resource_kind: "goal", operation: "save", result_scope: "browser_local", result: "failure" });
     }
   }
 
