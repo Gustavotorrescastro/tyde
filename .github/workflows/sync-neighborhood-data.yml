@@ -10,10 +10,16 @@ permissions:
 
 jobs:
   sync:
+    strategy:
+      max-parallel: 1
+      matrix:
+        branch: [main, prod]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -45,5 +51,5 @@ jobs:
           git add web/app/recife-neighborhoods.json web/app/recife-neighborhoods-map.json web/app/recife-districts.json web/app/recife-districts-map.json web/app/neighborhood-context.json web/app/civil-defense-snapshots.json web/app/tide-latest.json web/app/data-history/
           if ! git diff --cached --quiet; then
             git commit -m "Atualizar indicadores territoriais"
-            git push
+            git push origin "HEAD:${{ matrix.branch }}"
           fi
