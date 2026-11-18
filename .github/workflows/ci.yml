@@ -2,10 +2,9 @@ name: Validar Tyde
 
 on:
   push:
-    branches: [main, prod]
+    branches: [prod]
   pull_request:
-    branches: [main, prod]
-  workflow_dispatch:
+    branches: [prod]
 
 permissions:
   contents: read
