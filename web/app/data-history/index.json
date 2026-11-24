@@ -2,6 +2,42 @@
   "schemaVersion": "1.0.0",
   "snapshots": [
     {
+      "generatedAt": "2026-11-23T20:15:23.789Z",
+      "methodologyVersion": "1.1.0",
+      "neighborhoodCount": 94,
+      "file": "neighborhood-context-2026-11-23T20-15-23-789Z.json"
+    },
+    {
+      "generatedAt": "2026-11-22T16:19:28.072Z",
+      "methodologyVersion": "1.1.0",
+      "neighborhoodCount": 94,
+      "file": "neighborhood-context-2026-11-22T16-19-28-072Z.json"
+    },
+    {
+      "generatedAt": "2026-11-21T16:09:50.046Z",
+      "methodologyVersion": "1.1.0",
+      "neighborhoodCount": 94,
+      "file": "neighborhood-context-2026-11-21T16-09-50-046Z.json"
+    },
+    {
+      "generatedAt": "2026-11-20T16:58:46.126Z",
+      "methodologyVersion": "1.1.0",
+      "neighborhoodCount": 94,
+      "file": "neighborhood-context-2026-11-20T16-58-46-126Z.json"
+    },
+    {
+      "generatedAt": "2026-11-19T17:24:55.235Z",
+      "methodologyVersion": "1.1.0",
+      "neighborhoodCount": 94,
+      "file": "neighborhood-context-2026-11-19T17-24-55-235Z.json"
+    },
+    {
+      "generatedAt": "2026-11-18T17:16:52.540Z",
+      "methodologyVersion": "1.1.0",
+      "neighborhoodCount": 94,
+      "file": "neighborhood-context-2026-11-18T17-16-52-540Z.json"
+    },
+    {
       "generatedAt": "2026-11-17T17:39:55.180Z",
       "methodologyVersion": "1.1.0",
       "neighborhoodCount": 94,
