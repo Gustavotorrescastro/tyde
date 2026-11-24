@@ -43,6 +43,9 @@ import type { PriorityRankingEntry } from "../../../lib/priority-ranking.js";
 import { HelpButton } from "./HelpButton";
 import { PriorityDrawer } from "./PriorityDrawer";
 import { DashboardTutorial } from "./DashboardTutorial";
+import { useAnalytics } from "../../../lib/analytics/use-analytics";
+import { startAction, track } from "../../../lib/analytics/client";
+import { countBucket, type OverlayId } from "../../../lib/analytics/contract";
 
 const CommunicationPanel = lazy(() => import("./CommunicationPanel").then((module) => ({ default: module.CommunicationPanel })));
 const LiveMonitor = lazy(() => import("./LiveMonitor").then((module) => ({ default: module.LiveMonitor })));
@@ -207,6 +210,18 @@ export function TydeV2({
   const [sourceChecks, setSourceChecks] = useState<SourceRefreshResult[]>([]);
   const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [now, setNow] = useState<number | null>(null);
+  const analyticsOverlays: OverlayId[] = [];
+  if (queueOpen) analyticsOverlays.push("priority_queue");
+  if (investigationOpen) analyticsOverlays.push("district_investigation");
+  if (actionPanelOpen) analyticsOverlays.push("territorial_actions");
+  if (goalsOpen) analyticsOverlays.push("territorial_goals");
+  if (progressOpen) analyticsOverlays.push("territorial_progression");
+  if (monitorOpen) analyticsOverlays.push("territorial_monitor");
+  if (communicationOpen) analyticsOverlays.push("operational_communication");
+  if (tideOpen) analyticsOverlays.push("tide_panel");
+  if (sourcesOpen) analyticsOverlays.push("sources_panel");
+  if (tutorialOpen) analyticsOverlays.push("tutorial");
+  useAnalytics(analyticsOverlays, territoryView);
   const [monitorEvents, setMonitorEvents] = useState<MonitorEvent[]>(() => [
     ...priorityRanking.slice(0, 6).map((item) => ({
       id: `snapshot-${item.code}`,
@@ -325,6 +340,7 @@ export function TydeV2({
 
   function switchTerritoryView(view: TerritoryView, code?: string) {
     if (view === territoryView) return;
+    track("territory_level_changed", { feature_id: "territory_scope", from_level: territoryView, to_level: view });
     setInvestigationOpen(false);
     setActionPanelOpen(false);
     setInspectedNeighborhoodCode(null);
@@ -340,6 +356,8 @@ export function TydeV2({
     if (!next) return;
     setMapSelectedCode(code);
     if (code === selectedCode) return;
+    track("territory_selected", { feature_id: "territory_selection", territory_level: territoryView,
+      origin: origin === "busca" ? "search" : origin === "mapa" ? "map" : "ranking" });
     setActionPanelOpen(false);
     const priority = priorityByCode.get(code);
     setSelectedCode(code);
@@ -405,20 +423,25 @@ export function TydeV2({
 
   function changeIndicator(next: TydeV2Indicator) {
     if (next === indicator) return;
+    track("indicator_changed", { feature_id: "indicator_comparison", indicator_id: next, previous_indicator_id: indicator });
     setIndicator(next);
   }
 
   function changeInvestigationCategory(next: string) {
     if (next === investigationCategory) return;
+    const categoryIds: Record<string, string> = { all: "all", "Alagamento e inundação": "flood", "Encosta e deslizamento": "landslide", "Árvores": "trees", "Edificações": "buildings", "Proteção com lona": "tarpaulin", "Outros atendimentos": "other" };
+    track("investigation_category_changed", { feature_id: "district_investigation", category_id: categoryIds[next] ?? "other" });
     setInvestigationCategory(next);
   }
 
   function selectInvestigationNeighborhood(code: string) {
     if (code === inspectedNeighborhoodCode) return;
+    track("territory_selected", { feature_id: "territory_selection", territory_level: "neighborhood", origin: "investigation" });
     setInspectedNeighborhoodCode(code);
   }
 
   async function importOccurrenceCsv(file: File) {
+    const actionId = startAction("district_investigation", "csv_import");
     try {
     const year = investigationYear;
     if (file.size > 30_000_000) throw new Error("O CSV deve ter até 30 MB.");
@@ -439,9 +462,12 @@ export function TydeV2({
       },
     };
     window.localStorage.setItem(`tyde-civil-defense-${year}`, JSON.stringify(imported));
+    track("csv_import_result", { feature_id: "district_investigation", action_id: actionId, outcome: "success", result_scope: "browser_local",
+      row_count_bucket: countBucket(aggregate.matchedRecords + aggregate.unmatchedRecords), matched_records_bucket: countBucket(aggregate.matchedRecords) });
     importedYears.current.add(year);
     setInvestigationEvidenceByYear((current) => ({ ...current, [year]: imported }));
     } catch (cause) {
+      track("csv_import_result", { feature_id: "district_investigation", action_id: actionId, outcome: "failure", result_scope: "browser_local" });
       throw cause;
     }
   }
@@ -535,6 +561,7 @@ export function TydeV2({
 
   async function refreshSources(sourceIds?: string[]) {
     if (refreshStatus === "loading") return;
+    const actionId = startAction("data_sources", "source_refresh", "source_check");
     setRefreshStatus("loading");
     try {
       const sourceRequest = fetch("/api/sources/refresh", {
@@ -546,6 +573,10 @@ export function TydeV2({
       const [response, rainUpdated] = await Promise.all([sourceRequest, rainRequest]);
       if (!response.ok) throw new Error("source refresh failed");
       const payload = await response.json() as { checkedAt: string; sources: SourceRefreshResult[] };
+      for (const source of payload.sources) track("source_refresh_result", {
+        feature_id: "data_sources", action_id: actionId, trigger: "manual", source_id: source.id,
+        outcome: source.available ? "success" : "failure", freshness_bucket: source.state,
+      });
       setSourceChecks((current) => {
         const merged = new Map(current.map((source) => [source.id, source]));
         payload.sources.forEach((source) => merged.set(source.id, source));
@@ -554,9 +585,11 @@ export function TydeV2({
       setLastCheckedAt(payload.checkedAt);
       if (!rainUpdated) throw new Error("APAC rainfall refresh failed");
       setRefreshStatus("success");
+      track("source_refresh_result", { feature_id: "data_sources", action_id: actionId, trigger: "manual", source_id: "all", outcome: "success", freshness_bucket: "unknown" });
       window.setTimeout(() => setRefreshStatus("idle"), 5_000);
     } catch {
       setRefreshStatus("error");
+      track("source_refresh_result", { feature_id: "data_sources", action_id: actionId, trigger: "manual", source_id: "all", outcome: "failure", freshness_bucket: "unknown" });
       window.setTimeout(() => setRefreshStatus("idle"), 5_000);
     }
   }
@@ -611,7 +644,7 @@ export function TydeV2({
         <div className="v2-command-actions">
           <button type="button" className="v2-tutorial-trigger" onClick={openTutorial} aria-label="Abrir tutorial" data-testid="v2-tutorial-trigger"><BookOpen size={18} /><span>Tutorial</span></button>
           <button type="button" className="v2-square-button" onClick={() => refreshSources()} disabled={refreshStatus === "loading"} aria-label="Atualizar chuva e testar fontes" title="Atualizar chuva e testar fontes" data-testid="v2-refresh-sources"><RefreshCw size={18} className={refreshStatus === "loading" ? "is-spinning" : ""} /></button>
-          <button type="button" className="v2-square-button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Ativar tema ${theme === "light" ? "escuro" : "claro"}`} title={`Tema ${theme === "light" ? "escuro" : "claro"}`} data-testid="v2-theme-toggle">{theme === "light" ? <Moon size={18} /> : <Sun size={18} />}</button>
+          <button type="button" className="v2-square-button" onClick={() => { const next = theme === "light" ? "dark" : "light"; track("preference_changed", { feature_id: "display_preference", preference: next }); setTheme(next); }} aria-label={`Ativar tema ${theme === "light" ? "escuro" : "claro"}`} title={`Tema ${theme === "light" ? "escuro" : "claro"}`} data-testid="v2-theme-toggle">{theme === "light" ? <Moon size={18} /> : <Sun size={18} />}</button>
         </div>
       </header>
 
@@ -691,12 +724,12 @@ export function TydeV2({
               years={occurrenceYears}
               category={investigationCategory}
               selectedCode={inspectedNeighborhoodCode}
-              onYearChange={(year) => { setInvestigationYear(year); setInspectedNeighborhoodCode(null); }}
+              onYearChange={(year) => { if (year === investigationYear) return; track("investigation_year_changed", { feature_id: "district_investigation", year }); setInvestigationYear(year); setInspectedNeighborhoodCode(null); }}
               onCategoryChange={changeInvestigationCategory}
               onSelect={selectInvestigationNeighborhood}
               onCreateAction={(code) => openActionPanel(code)}
               onImport={importOccurrenceCsv}
-              onClearImport={() => { importedYears.current.delete(investigationYear); window.localStorage.removeItem(`tyde-civil-defense-${investigationYear}`); setInvestigationEvidenceByYear((current) => ({ ...current, [investigationYear]: occurrenceSnapshots[investigationYear] })); setInvestigationRefresh((value) => value + 1); }}
+              onClearImport={() => { window.localStorage.removeItem(`tyde-civil-defense-${investigationYear}`); importedYears.current.delete(investigationYear); track("local_record_cleared", { feature_id: "district_investigation", resource_kind: "csv_import", result_scope: "browser_local" }); setInvestigationEvidenceByYear((current) => ({ ...current, [investigationYear]: occurrenceSnapshots[investigationYear] })); setInvestigationRefresh((value) => value + 1); }}
               onClose={() => { setInvestigationOpen(false); setInspectedNeighborhoodCode(null); }}
             /> : null}
             {communicationOpen ? <CommunicationPanel open neighborhoods={contextData.neighborhoods} defaultNeighborhood={territoryView === "neighborhood" ? selected.name : contextData.neighborhoods.find((item) => item.code === firstDistrictNeighborhood)?.name ?? ""} onClose={() => setCommunicationOpen(false)} /> : null}

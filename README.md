@@ -23,6 +23,8 @@ A metodologia, as variáveis usadas e as lacunas conhecidas estão em [docs/NEIG
 
 ## Executar
 
+A instrumentação de produto da V2 está preparada para Supabase e permanece desligada até a configuração. O contrato, as limitações das métricas e o passo a passo estão em [docs/ANALYTICS_SUPABASE.md](docs/ANALYTICS_SUPABASE.md).
+
 ```bash
 npm run setup
 npm run dev

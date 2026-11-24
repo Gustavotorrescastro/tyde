@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { recordLocalResult, startAction, track } from "../../../lib/analytics/client";
 
 type CommunicationView = "locations" | "people";
 
@@ -71,17 +72,22 @@ export function CommunicationPanel({ open, neighborhoods, defaultNeighborhood, o
 
   function changeView(next: CommunicationView) {
     if (next === view) return;
+    track("communication_view_changed", { feature_id: "operational_communication", view: next });
     setView(next);
     setCreating(false);
   }
 
   function saveLocal<T>(key: string, next: T[], update: (items: T[]) => void) {
+    const resource = key === LOCATIONS_KEY ? "location" : "contact";
+    const actionId = startAction("operational_communication", "create", "browser_local", { resource_kind: resource });
     try {
       window.localStorage.setItem(key, JSON.stringify(next));
+      recordLocalResult(actionId, "operational_communication", resource, "create", true);
       update(next);
       setError(null);
       return true;
     } catch {
+      recordLocalResult(actionId, "operational_communication", resource, "create", false);
       setError("Não foi possível salvar o cadastro neste navegador.");
       return false;
     }

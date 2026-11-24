@@ -12,7 +12,7 @@
     "vercel-build": "next build",
     "start": "npm run vercel-build && next start",
     "test": "npm run build && npm run test:unit",
-    "test:unit": "node --experimental-strip-types --test tests/rendered-html.test.mjs tests/neighborhood-context.test.mjs tests/district-context.test.mjs tests/live-rainfall.test.mjs tests/priority-ranking.test.mjs tests/source-health.test.mjs tests/civil-defense-occurrences.test.mjs tests/territorial-actions.test.mjs",
+    "test:unit": "node --experimental-strip-types --test tests/rendered-html.test.mjs tests/neighborhood-context.test.mjs tests/district-context.test.mjs tests/live-rainfall.test.mjs tests/priority-ranking.test.mjs tests/source-health.test.mjs tests/civil-defense-occurrences.test.mjs tests/territorial-actions.test.mjs tests/analytics.test.mjs",
     "test:e2e": "npm run vercel-build && playwright test",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
@@ -20,7 +20,8 @@
     "data:territory": "node scripts/sync-recife-neighborhoods.mjs && node scripts/sync-recife-districts.mjs",
     "data:context": "node scripts/sync-neighborhood-context.mjs",
     "data:sync": "npm run data:territory && npm run data:context && node scripts/sync-civil-defense.mjs && node scripts/sync-tide.mjs",
-    "data:epidemiology": "node scripts/sync-epidemiology.mjs"
+    "data:epidemiology": "node scripts/sync-epidemiology.mjs",
+    "analytics:report": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/analytics-report.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

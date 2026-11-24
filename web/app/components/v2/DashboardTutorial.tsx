@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowRight, BookOpen, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { track } from "../../../lib/analytics/client";
 
 const STEPS = [
   { target: ".v2-neighborhood-command", title: "Comece pelo território", text: "Use a busca para localizar um distrito sanitário ou bairro. Ao selecionar um território no mapa ou na fila, os indicadores do painel acompanham a sua escolha." },
@@ -16,6 +17,12 @@ export function DashboardTutorial({ onClose }: { onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
+  function changeStep(next: number) {
+    if (next === step) return;
+    const ids = ["territory", "indicators", "layers", "scope_queue", "management", "sources"];
+    track("tutorial_step_changed", { feature_id: "onboarding_reference", step_id: ids[next] });
+    setStep(next);
+  }
   const [layout, setLayout] = useState<{ target: { left: number; top: number; width: number; height: number }; card: { left: number; top: number } } | null>(null);
 
   useEffect(() => {
@@ -61,7 +68,7 @@ export function DashboardTutorial({ onClose }: { onClose: () => void }) {
       <header><span><BookOpen size={18} /> Conheça o Tyde</span><button type="button" onClick={onClose} aria-label="Fechar tutorial"><X size={20} /></button></header>
       <div aria-live="polite" aria-atomic="true"><small>Passo {step + 1} de {STEPS.length}</small><h2 id="v2-tutorial-title">{STEPS[step].title}</h2><p id="v2-tutorial-text">{STEPS[step].text}</p></div>
       <div className="v2-tutorial-dots" aria-hidden="true">{STEPS.map((item, index) => <i key={item.title} className={index === step ? "active" : ""} />)}</div>
-      <footer><button type="button" onClick={() => { if (step) setStep(step - 1); else onClose(); }}>{step ? <><ArrowLeft size={16} /> Voltar</> : "Pular tutorial"}</button><button type="button" className="v2-tutorial-next" onClick={() => { if (step < STEPS.length - 1) setStep(step + 1); else onClose(); }}>{step < STEPS.length - 1 ? <>Próximo <ArrowRight size={16} /></> : "Concluir"}</button></footer>
+      <footer><button type="button" onClick={() => { if (step) changeStep(step - 1); else onClose(); }}>{step ? <><ArrowLeft size={16} /> Voltar</> : "Pular tutorial"}</button><button type="button" className="v2-tutorial-next" onClick={() => { if (step < STEPS.length - 1) changeStep(step + 1); else onClose(); }}>{step < STEPS.length - 1 ? <>Próximo <ArrowRight size={16} /></> : "Concluir"}</button></footer>
     </div>
   </dialog>;
 }

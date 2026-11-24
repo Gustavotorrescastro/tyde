@@ -2,6 +2,7 @@
 
 import { Check, CircleGauge, Flag, Save, Target, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { recordLocalResult, startAction } from "../../../lib/analytics/client";
 import type { NeighborhoodContext } from "../../../lib/neighborhood-context";
 import type { PriorityRankingEntry } from "../../../lib/priority-ranking";
 
@@ -71,16 +72,19 @@ export function GoalsPanel({ selected, priority, onSaved, onClose }: GoalsPanelP
   }
 
   function saveGoal() {
+    const actionId = startAction("territorial_goals", "save", "browser_local", { resource_kind: "goal" });
     const next = { ...goal, updatedAt: new Date().toISOString() };
     try {
       const goals = readGoals();
       goals[selected.code] = next;
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(goals));
+      recordLocalResult(actionId, "territorial_goals", "goal", "save", true);
       setGoal(next);
       setSaved(true);
       setError(null);
       onSaved?.(next);
     } catch {
+      recordLocalResult(actionId, "territorial_goals", "goal", "save", false);
       setError("Não foi possível salvar as metas neste navegador.");
     }
   }

@@ -1,4 +1,5 @@
 "use client";
+import { recordLocalResult, startAction } from "../../../lib/analytics/client";
 
 import { ArrowUpRight, CalendarDays, ClipboardList, FilePlus2, MapPin, Plus, Save, X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -79,9 +80,12 @@ export function TerritorialActionsPanel({ districts, neighborhoods, scopeDistric
     setError(null);
   }
 
-  function persist(next: TerritorialAction[], message: string, districtCode: string) {
+  function persist(next: TerritorialAction[], message: string, districtCode: string, operation: string, status: string, level: string) {
+    const extra = { resource_kind: "action", territory_level: level };
+    const actionId = startAction("territorial_actions", operation, "browser_local", extra);
     try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); }
-    catch { setError("Não foi possível salvar neste navegador. Verifique o armazenamento local."); return false; }
+    catch { recordLocalResult(actionId, "territorial_actions", "action", operation, false, { status_category: status, territory_level: level }); setError("Não foi possível salvar neste navegador. Verifique o armazenamento local."); return false; }
+    recordLocalResult(actionId, "territorial_actions", "action", operation, true, { status_category: status, territory_level: level });
     setActions(next);
     setError(null);
     onChanged?.(message, districtCode);
@@ -104,7 +108,7 @@ export function TerritorialActionsPanel({ districts, neighborhoods, scopeDistric
       const existing = actions.find((action) => action.id === editingId);
       const action = existing ? editTerritorialAction(existing, input) : createTerritorialAction(input);
       const next = existing ? actions.map((item) => item.id === existing.id ? action : item) : [action, ...actions];
-      const saved = persist(next, existing ? `Ação atualizada: ${action.title}.` : `Ação registrada: ${action.title}.`, action.districtCode);
+      const saved = persist(next, existing ? `Ação atualizada: ${action.title}.` : `Ação registrada: ${action.title}.`, action.districtCode, existing ? "update" : "create", action.status, action.neighborhoodCode ? "neighborhood" : "district");
       if (saved) {
         setDraft(null);
         setEditingId(null);
@@ -115,7 +119,7 @@ export function TerritorialActionsPanel({ districts, neighborhoods, scopeDistric
   function addEvidence(action: TerritorialAction) {
     try {
       const updated = addActionEvidence(action, evidenceTitle, evidenceUrl);
-      const saved = persist(actions.map((item) => item.id === action.id ? updated : item), `Evidência adicionada à ação: ${action.title}.`, action.districtCode);
+      const saved = persist(actions.map((item) => item.id === action.id ? updated : item), `Evidência adicionada à ação: ${action.title}.`, action.districtCode, "add_evidence", action.status, action.neighborhoodCode ? "neighborhood" : "district");
       if (saved) {
         setEvidenceFor(null);
         setEvidenceTitle("");
@@ -129,7 +133,7 @@ export function TerritorialActionsPanel({ districts, neighborhoods, scopeDistric
       const status = statusDrafts[action.id] ?? action.status;
       const updated = changeTerritorialActionStatus(action, status, statusNotes[action.id] ?? "");
       if (updated === action) { setError("Escolha um status diferente para atualizar."); return; }
-      const saved = persist(actions.map((item) => item.id === action.id ? updated : item), `Ação ${action.title}: ${STATUS_LABELS[status].toLowerCase()}.`, action.districtCode);
+      const saved = persist(actions.map((item) => item.id === action.id ? updated : item), `Ação ${action.title}: ${STATUS_LABELS[status].toLowerCase()}.`, action.districtCode, "status_update", updated.status, action.neighborhoodCode ? "neighborhood" : "district");
       if (saved) {
         setStatusNotes((current) => ({ ...current, [action.id]: "" }));
         setStatusDrafts((current) => ({ ...current, [action.id]: status }));

@@ -24,6 +24,7 @@ import { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback
 import InteractiveMap, { type NeighborhoodCollection } from "./components/InteractiveMap";
 import { PriorityRanking } from "./components/PriorityRanking";
 import { TydeV2 } from "./components/v2/TydeV2";
+import { track } from "../lib/analytics/client";
 import "./components/v2/TydeV2.css";
 import NeighborhoodContextJson from "./neighborhood-context.json";
 import RecifeGeometry from "./recife-neighborhoods-map.json";
@@ -101,8 +102,9 @@ export default function NeighborhoodIndicatorsDashboard() {
   const priorityByCode = useMemo(() => new Map(priorityRanking.map((item) => [item.code, item])), [priorityRanking]);
   const tideSnapshot = tideAt(new Date().toISOString(), tideData.events);
 
-  const refreshData = useCallback(async (force = false) => {
+  const refreshData = useCallback(async (force = false, trigger: "scheduled" | "visibility_resume" = "scheduled") => {
     const controller = new AbortController();
+    let updated = false;
     rainfallRequests.current.add(controller);
     try {
       const response = await fetch(`/api/live/rainfall${force ? "?refresh=1" : ""}`, { cache: "no-store", signal: controller.signal });
@@ -125,11 +127,15 @@ export default function NeighborhoodIndicatorsDashboard() {
             : item;
         }),
       }));
+      updated = true;
       return true;
     } catch {
       return false;
     } finally {
       rainfallRequests.current.delete(controller);
+      if (!force && !controller.signal.aborted) track("source_refresh_result", {
+        feature_id: "data_sources", trigger, source_id: "rainfall", outcome: updated ? "success" : "failure", freshness_bucket: "unknown",
+      });
     }
   }, []);
 
@@ -137,7 +143,7 @@ export default function NeighborhoodIndicatorsDashboard() {
     const requests = rainfallRequests.current;
     const initialUpdate = window.setTimeout(() => { void refreshData(); }, 0);
     const interval = window.setInterval(() => { void refreshData(); }, 5 * 60_000);
-    const onVisibilityChange = () => { if (document.visibilityState === "visible") void refreshData(); };
+    const onVisibilityChange = () => { if (document.visibilityState === "visible") void refreshData(false, "visibility_resume"); };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.clearTimeout(initialUpdate);
