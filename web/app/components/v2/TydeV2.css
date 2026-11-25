@@ -474,8 +474,8 @@
 
 .v2-progress-panel,
 .v2-goals-panel { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 28px); position: absolute; top: 14px; right: 14px; z-index: 12; overflow: hidden; border: 1px solid color-mix(in srgb, var(--v2-blue) 35%, var(--v2-line-strong)); border-radius: 8px; color: var(--v2-ink); background: var(--v2-surface); box-shadow: 0 24px 56px rgba(7, 39, 70, .2); animation: v2-panel-in 220ms cubic-bezier(.2, .8, .2, 1) both; }
-.v2-progress-panel { display: grid; grid-template-rows: auto auto minmax(190px, 1fr) auto auto; }
-.v2-progress-panel.is-history { grid-template-rows: auto auto minmax(190px, 1fr) auto; overflow-y: auto; }
+.v2-progress-panel { overflow-y: auto; }
+.v2-progress-panel > header { position: sticky; top: 0; z-index: 1; background: var(--v2-surface); }
 .v2-goals-panel { width: min(660px, calc(100% - 32px)); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
 .v2-progress-panel > header,
 .v2-goals-panel > header { min-height: 64px; padding: 10px 13px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--v2-line); }
@@ -505,6 +505,34 @@
 .v2-history-track i { width: 100%; position: absolute; right: 0; bottom: 0; left: 0; border-radius: inherit; background: var(--v2-municipal-orange); }
 .v2-history-column b { font-size: 12px; }
 .v2-history-column small { color: var(--v2-muted); font-size: 12px; }
+.v2-progress-comparison { padding: 14px 15px; border-bottom: 1px solid var(--v2-line); }
+.v2-progress-comparison h3 { margin: 0 0 10px; font-size: 15px; }
+.v2-year-scroll { overflow-x: auto; }
+.v2-year-scroll:focus-visible { outline: 2px solid var(--v2-accent); outline-offset: 1px; }
+.v2-year-table { width: 100%; min-width: 390px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.v2-year-table th, .v2-year-table td { padding: 7px 8px; border-bottom: 1px solid var(--v2-line); text-align: right; }
+.v2-year-table th:first-child { text-align: left; }
+.v2-year-table thead th { color: var(--v2-muted); background: var(--v2-elevated); }
+.v2-year-table td:last-child { background: var(--v2-accent-soft); }
+.v2-year-table small { display: block; margin-top: 2px; color: var(--v2-muted); font-size: 11px; }
+.v2-progress-comparison p { margin: 9px 0 0; color: var(--v2-muted); font-size: 12px; line-height: 1.4; }
+.v2-sanitation-progress { padding: 14px 15px 0; border-bottom: 1px solid var(--v2-line); }
+.v2-sanitation-progress h3 { margin: 0; font-size: 15px; }
+.v2-sanitation-section { padding: 12px 0; }
+.v2-sanitation-section + .v2-sanitation-section { border-top: 1px solid var(--v2-line); }
+.v2-sanitation-section h4, .v2-sanitation-section summary { margin: 0; color: var(--v2-ink); font-size: 13px; font-weight: 750; }
+.v2-sanitation-section summary { cursor: pointer; }
+.v2-sanitation-section p { margin: 6px 0 9px; color: var(--v2-muted); font-size: 12px; line-height: 1.4; }
+.v2-sanitation-section .v2-year-table { min-width: 300px; }
+.v2-sanitation-section .v2-year-table th, .v2-sanitation-section .v2-year-table td { padding: 6px; }
+.v2-sanitation-heading { margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.v2-sanitation-heading label { display: grid; gap: 3px; color: var(--v2-muted); font-size: 11px; }
+.v2-sanitation-heading select { min-height: 34px; padding: 0 7px; border: 1px solid var(--v2-line); border-radius: 5px; color: var(--v2-ink); background: var(--v2-surface); font-size: 12px; }
+.v2-sanitation-source-links { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.v2-sanitation-source-links a { color: var(--v2-accent); font-size: 12px; }
+.v2-route-frequencies { margin: 0; color: var(--v2-muted); font-size: 12px; }
+.v2-route-frequencies > div { padding: 5px 0; display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--v2-line); }
+.v2-route-frequencies dd { margin: 0; color: var(--v2-ink); font-weight: 700; }
 .v2-progress-baselines { min-height: 0; overflow-y: auto; }
 .v2-baseline-row { min-height: 68px; padding: 9px 14px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; border-bottom: 1px solid var(--v2-line); }
 .v2-baseline-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; color: var(--v2-accent); background: var(--v2-accent-soft); }
