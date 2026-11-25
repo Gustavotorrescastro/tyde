@@ -95,7 +95,8 @@ test("renderiza a V2 operacional sem atribuição sintética de doença", async 
   const visibleText = html.replace(/<!--.*?-->/g, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
   assert.match(html, /<title>[^<]*Recife[^<]*<\/title>/i);
   assert.match(html, /Prioridade de atenção/i);
-  assert.match(visibleText, /8 distritos sanitários mapeados/i);
+  assert.doesNotMatch(visibleText, /distritos sanitários mapeados/i);
+  assert.match(visibleText, /Fila de prioridade 8/i);
   assert.match(html, /Distrito Sanitário/i);
   assert.match(html, /data-testid="v2-view-district"/i);
   assert.match(html, /data-testid="v2-view-neighborhood"/i);
@@ -110,7 +111,7 @@ test("renderiza a V2 operacional sem atribuição sintética de doença", async 
   assert.match(html, /Atualizar chuva e testar fontes/i);
   assert.match(html, /Progressão/i);
   assert.match(html, /Metas/i);
-  assert.doesNotMatch(visibleText, /Priorizar distritos sanitários por/i);
+  assert.match(visibleText, /Priorizar por Índice Tyde População Área territorial/i);
   assert.match(html, /Índice Tyde/i);
   assert.match(html, /Localizar território/i);
   assert.match(visibleText, /Triagem exploratória entre distritos sanitários/i);
@@ -198,7 +199,7 @@ test("mantém mapa navegável e metodologia territorial explícita", async () =>
   assert.match(liveMonitor, /Monitor territorial ao vivo/);
   assert.match(v2Component, /Status atualizado em:/);
   assert.match(v2Component, /Índice Tyde \{item\.priorityScore\}\/100/);
-  assert.doesNotMatch(v2Component, /v2-priority-strategy|PRIORITY_STRATEGIES/);
+  assert.match(v2Component, /data-testid="v2-priority-strategy"/);
   assert.match(v2Component, /api\/public\/\$\{territoryView/);
   assert.match(progressPanel, /selected\.epidemiology\.period\.endYear/);
   assert.match(progressPanel, /não preenche lacunas com valores simulados/i);

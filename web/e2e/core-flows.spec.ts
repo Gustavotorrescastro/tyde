@@ -11,11 +11,13 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("alterna a unidade territorial, busca um bairro e muda indicador e tema", async ({ page }) => {
+  await page.getByRole("button", { name: "Configurar visibilidade do mapa" }).click();
   await expect(page.getByTestId("v2-view-district")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#v2-priority-queue .v2-queue-list button")).toHaveCount(8);
 
   await page.getByTestId("v2-view-neighborhood").click();
   await expect(page.getByTestId("v2-view-neighborhood")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Fechar opções de visibilidade" }).click();
   await expect(page.locator("#v2-priority-queue .v2-queue-list button")).toHaveCount(94);
   await page.getByTestId("v2-ranking-search").fill("Boa Viagem");
   await expect(page.locator("#v2-priority-queue .v2-queue-list button")).toHaveCount(1);
@@ -55,7 +57,9 @@ test("abre fontes e maré e mantém o endpoint da base alinhado à visualizaçã
   await expect(page.getByTestId("v2-sources-sheet").locator(".v2-base-endpoint")).toHaveAttribute("href", "/api/public/districts");
   await expect(page.locator(".v2-refresh-feedback")).toHaveClass(/loading/);
   await page.getByRole("button", { name: "Fechar fontes", exact: true }).click();
+  await page.getByRole("button", { name: "Configurar visibilidade do mapa" }).click();
   await page.getByTestId("v2-view-neighborhood").click();
+  await page.getByRole("button", { name: "Fechar opções de visibilidade" }).click();
   await page.getByRole("button", { name: "Abrir conexões, fontes e limitações" }).click();
   await expect(page.getByTestId("v2-sources-sheet").locator(".v2-base-endpoint")).toHaveAttribute("href", "/api/public/neighborhoods");
   await page.getByRole("button", { name: "Fechar fontes", exact: true }).click();

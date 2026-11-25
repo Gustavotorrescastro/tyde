@@ -50,7 +50,7 @@ export function LiveMonitor({ events, generatedAt, sourceRefreshPending, onRefre
     <aside className="v2-live-monitor" aria-label="Monitor territorial ao vivo" data-testid="v2-live-monitor">
       <header>
         <div><span className="v2-monitor-signal"><i /><SquareTerminal size={17} /></span><span><small>Fluxo operacional</small><h2>Monitor territorial</h2></span></div>
-        <div className="v2-monitor-clock"><strong>{formatClock(clock)}</strong><small>REC · UTC−03</small></div>
+        <div className="v2-monitor-clock"><strong>{formatClock(clock)}</strong><small>REC, UTC−03</small></div>
         <button type="button" onClick={onClose} aria-label="Fechar monitor"><X size={17} /></button>
       </header>
 

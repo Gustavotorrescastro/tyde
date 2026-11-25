@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, Eye, EyeOff, Layers2, Minus, Plus, RefreshCw, ScanLine, Tags, X } from "lucide-react";
+import { AlertTriangle, Check, Eye, EyeOff, Minus, Plus, RefreshCw, ScanLine, Tags, X } from "lucide-react";
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -49,6 +49,7 @@ type ContextMapProps = {
   tideBand?: SignalBand;
   tideHeightMeters?: number | null;
   overlay?: ReactNode;
+  visibilityOptions?: ReactNode;
   territoryPlural?: string;
   focusFeature?: Feature<Polygon | MultiPolygon> | null;
 };
@@ -155,7 +156,7 @@ function formatNumber(value: number, digits = 1) {
   }).format(value);
 }
 
-export default function InteractiveMap({ collection, selectedCode, theme, onSelect, onClearSelection, mode = "sanitation", tideBand = "stable", tideHeightMeters = null, overlay, territoryPlural = "bairros", focusFeature = null }: ContextMapProps) {
+export default function InteractiveMap({ collection, selectedCode, theme, onSelect, onClearSelection, mode = "sanitation", tideBand = "stable", tideHeightMeters = null, overlay, visibilityOptions, territoryPlural = "bairros", focusFeature = null }: ContextMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<MapLibrePopup | null>(null);
@@ -173,6 +174,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   const [basemapWarning, setBasemapWarning] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const visibilityTriggerRef = useRef<HTMLButtonElement>(null);
   const [labelMode, setLabelMode] = useState<MapLabelMode>("all");
   const [showBasemap, setShowBasemap] = useState(true);
   const [showBoundaries, setShowBoundaries] = useState(true);
@@ -417,6 +419,11 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
     mapRef.current?.fitBounds(focusFeature ? featureBounds(focusFeature) : recifeBounds, { padding: cameraPadding(containerRef.current, mode, 32), maxZoom: 12, duration: cameraDuration(500) });
   }
 
+  function closeVisibility() {
+    setViewMenuOpen(false);
+    visibilityTriggerRef.current?.focus();
+  }
+
   return (
     <div className="interactive-map" data-testid="neighborhood-context-map" aria-busy={!ready && !mapError} aria-label={mode === "occurrences" ? "Mapa de atendimentos por bairro no distrito" : `Mapa dos indicadores padronizados dos ${territoryPlural} do Recife`}>
       <div ref={containerRef} className="map-canvas" />
@@ -424,10 +431,15 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
         <button type="button" onClick={() => mapRef.current?.zoomIn({ duration: cameraDuration(260) })} aria-label="Aumentar zoom" title="Aumentar zoom" disabled={!ready}><Plus size={17} /></button>
         <button type="button" onClick={() => mapRef.current?.zoomOut({ duration: cameraDuration(260) })} aria-label="Diminuir zoom" title="Diminuir zoom" disabled={!ready}><Minus size={17} /></button>
         <button type="button" onClick={showOverview} aria-label={`Ver todos os ${territoryPlural}`} title={`Ver todos os ${territoryPlural}`} disabled={!ready}><ScanLine size={17} /></button>
-        <button type="button" className={viewMenuOpen ? "active" : ""} onClick={() => setViewMenuOpen((current) => !current)} aria-label="Configurar visibilidade do mapa" title="Visibilidade do mapa" aria-expanded={viewMenuOpen} aria-controls="map-visibility-menu"><Layers2 size={17} /></button>
+        <button ref={visibilityTriggerRef} type="button" className={viewMenuOpen ? "active" : ""} onClick={() => setViewMenuOpen((current) => !current)} onKeyDown={(event) => {
+          if (viewMenuOpen && event.key === "Escape") { event.stopPropagation(); closeVisibility(); }
+        }} aria-label="Configurar visibilidade do mapa" title="Visibilidade do mapa" aria-expanded={viewMenuOpen} aria-controls="map-visibility-menu"><Eye size={17} /></button>
       </div>
-      {viewMenuOpen ? <aside id="map-visibility-menu" className="map-view-popover" aria-label="Visibilidade do mapa" data-testid="map-visibility-menu">
-        <header><span><Eye size={15} /> Visibilidade</span><button type="button" onClick={() => setViewMenuOpen(false)} aria-label="Fechar opções de visibilidade"><X size={15} /></button></header>
+      <aside id="map-visibility-menu" className="map-view-popover" aria-label="Visibilidade do mapa" data-testid="map-visibility-menu" hidden={!viewMenuOpen} onKeyDown={(event) => {
+        if (event.key === "Escape") { event.stopPropagation(); closeVisibility(); }
+      }}>
+        <header><span><Eye size={15} /> Visibilidade</span><button type="button" onClick={closeVisibility} aria-label="Fechar opções de visibilidade"><X size={15} /></button></header>
+        {visibilityOptions}
         <fieldset>
           <legend>Nomes dos {territoryPlural}</legend>
           {([
@@ -440,7 +452,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           <button type="button" onClick={() => setShowBasemap((current) => !current)} aria-pressed={showBasemap}><span><strong>Mapa-base</strong><small>Ruas e referências urbanas</small></span><i className={showBasemap ? "on" : ""} /></button>
           <button type="button" onClick={() => setShowBoundaries((current) => !current)} aria-pressed={showBoundaries}><span><strong>Limites territoriais</strong><small>Contorno dos {territoryPlural}</small></span><i className={showBoundaries ? "on" : ""} /></button>
         </div>
-      </aside> : null}
+      </aside>
       {!ready && !mapError && <div className="map-loading" role="status">Carregando indicadores territoriais...</div>}
       {basemapWarning && ready && <div className="map-degraded" role="status"><AlertTriangle size={14} /> Mapa-base indisponível; a malha local continua ativa.</div>}
       {mapError && (

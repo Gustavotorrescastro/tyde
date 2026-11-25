@@ -172,7 +172,7 @@ export function CommunicationPanel({ open, neighborhoods, defaultNeighborhood, o
         {view === "locations" ? locations.map((location) => (
           <article key={location.id}>
             <span className="v2-entry-icon"><MapPin size={16} /></span>
-            <div><strong>{location.name}</strong><small>{location.kind} · {location.neighborhood}</small></div>
+            <div><strong>{location.name}</strong><small>{location.kind}, {location.neighborhood}</small></div>
             <em>{location.status}</em>
           </article>
         )) : contacts.map((contact) => (

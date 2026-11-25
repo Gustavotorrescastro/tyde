@@ -3,10 +3,12 @@
 import { GripHorizontal, RotateCcw, X } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
+const initialPosition = { x: 12, y: 54 };
+
 export function PriorityDrawer({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const drawerRef = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
-  const [position, setPosition] = useState({ x: 16, y: 16 });
+  const [position, setPosition] = useState(initialPosition);
   const [dragging, setDragging] = useState(false);
 
   function constrain(x: number, y: number) {
@@ -15,7 +17,7 @@ export function PriorityDrawer({ open, onClose, children }: { open: boolean; onC
     if (!drawer || !stage) return { x, y };
     return {
       x: Math.max(10, Math.min(x, stage.clientWidth - drawer.offsetWidth - 10)),
-      y: Math.max(10, Math.min(y, stage.clientHeight - drawer.offsetHeight - 10)),
+      y: Math.max(initialPosition.y, Math.min(y, stage.clientHeight - drawer.offsetHeight - 10)),
     };
   }
 
@@ -68,7 +70,7 @@ export function PriorityDrawer({ open, onClose, children }: { open: boolean; onC
         onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag} onKeyDown={moveWithKeyboard}>
         <GripHorizontal size={18} /><span>Arraste para mover</span>
       </button>
-      <button type="button" onClick={() => setPosition(constrain(16, 16))} aria-label="Reposicionar fila à esquerda" title="Reposicionar à esquerda"><RotateCcw size={15} /></button>
+      <button type="button" onClick={() => setPosition(constrain(initialPosition.x, initialPosition.y))} aria-label="Reposicionar fila à esquerda" title="Reposicionar à esquerda"><RotateCcw size={15} /></button>
     </div>
     {children}
   </aside>;

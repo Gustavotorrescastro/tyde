@@ -9,6 +9,7 @@ type ProgressPanelProps = {
   priority: PriorityRankingEntry | undefined;
   generatedAt: string;
   storedCycles: number;
+  historyOnly?: boolean;
   onClose: () => void;
 };
 
@@ -20,7 +21,7 @@ function annualTotal(value: { dengue: number; chikungunya: number; zika: number 
   return value.dengue + value.chikungunya + value.zika;
 }
 
-export function ProgressPanel({ selected, priority, generatedAt, storedCycles, onClose }: ProgressPanelProps) {
+export function ProgressPanel({ selected, priority, generatedAt, storedCycles, historyOnly = false, onClose }: ProgressPanelProps) {
   const yearly = Object.entries(selected.epidemiology.byYear).map(([year, values]) => ({
     year,
     total: annualTotal(values),
@@ -34,13 +35,13 @@ export function ProgressPanel({ selected, priority, generatedAt, storedCycles, o
   const period = `${selected.epidemiology.period.startYear}–${selected.epidemiology.period.endYear}`;
 
   return (
-    <aside className="v2-progress-panel" aria-label={`Progressão de ${selected.name}`} data-testid="v2-progress-panel">
+    <aside className={`v2-progress-panel ${historyOnly ? "is-history" : ""}`} aria-label={`${historyOnly ? "Histórico epidemiológico" : "Progressão"} de ${selected.name}`} data-testid={historyOnly ? "v2-epidemiology-panel" : "v2-progress-panel"}>
       <header>
         <div className="v2-panel-heading">
           <span><CalendarRange size={18} /></span>
-          <div><small>Evolução territorial</small><h2>{selected.name}</h2></div>
+          <div><small>{historyOnly ? "Histórico epidemiológico" : "Evolução territorial"}</small><h2>{selected.name}</h2></div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Fechar progressão"><X size={18} /></button>
+        <button type="button" onClick={onClose} aria-label={historyOnly ? "Fechar histórico" : "Fechar progressão"}><X size={18} /></button>
       </header>
 
       <div className="v2-progress-summary">
@@ -64,7 +65,7 @@ export function ProgressPanel({ selected, priority, generatedAt, storedCycles, o
         </div>
       </section>
 
-      <section className="v2-progress-baselines">
+      {!historyOnly ? <section className="v2-progress-baselines">
         <div className="v2-baseline-row">
           <span className="v2-baseline-icon is-sanitation"><Droplets size={16} /></span>
           <div><small>Saneamento</small><strong>{formatNumber(selected.sanitation.index, 1)}%</strong><p>Referência estrutural do Censo {selected.sanitation.referenceYear}; novos pontos serão adicionados quando o IBGE publicar outra edição.</p></div>
@@ -75,7 +76,7 @@ export function ProgressPanel({ selected, priority, generatedAt, storedCycles, o
           <div><small>Último ciclo Tyde</small><strong>{new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeZone: "America/Recife" }).format(new Date(generatedAt))}</strong><p>Fotografia normalizada preservada com origem, horário e versão da metodologia.</p></div>
           <time>{storedCycles} {storedCycles === 1 ? "ciclo" : "ciclos"}</time>
         </div>
-      </section>
+      </section> : null}
 
       <footer><Archive size={14} /><span>A progressão mostra somente períodos realmente disponíveis. A Tyde não preenche lacunas com valores simulados.</span></footer>
     </aside>

@@ -45,7 +45,7 @@ export function TidePanel({ snapshot, events, source, onClose }: TidePanelProps)
   return (
     <aside className="v2-tide-panel" aria-label="Tábua de maré do Porto do Recife" data-testid="v2-tide-panel">
       <header>
-        <div className="v2-tide-heading"><span><Waves size={18} /></span><div><small>CHM · referência municipal</small><h2>Tábua de maré</h2></div></div>
+        <div className="v2-tide-heading"><span><Waves size={18} /></span><div><small>CHM, referência municipal</small><h2>Tábua de maré</h2></div></div>
         <button type="button" onClick={onClose} aria-label="Fechar tábua de maré"><X size={17} /></button>
       </header>
 
@@ -61,7 +61,7 @@ export function TidePanel({ snapshot, events, source, onClose }: TidePanelProps)
         <div className="v2-next-tide">
           <small>Próximo extremo</small>
           <strong>{snapshot ? `${formatNumber(snapshot.nextEvent.heightMeters)} m` : "N/D"}</strong>
-          <span>{snapshot ? `${formatDay(snapshot.nextEvent.time)} · ${formatTime(snapshot.nextEvent.time)}` : source.station}</span>
+          <span>{snapshot ? `${formatDay(snapshot.nextEvent.time)}, ${formatTime(snapshot.nextEvent.time)}` : source.station}</span>
         </div>
       </div>
 
@@ -78,7 +78,7 @@ export function TidePanel({ snapshot, events, source, onClose }: TidePanelProps)
       </div>
 
       <footer>
-        <span><Navigation size={14} /> {source.stationCoordinates[1].toFixed(4)}, {source.stationCoordinates[0].toFixed(4)} · {source.referenceDatum}</span>
+        <span><Navigation size={14} /> {source.stationCoordinates[1].toFixed(4)}, {source.stationCoordinates[0].toFixed(4)}, {source.referenceDatum}</span>
         <a href={source.url} target="_blank" rel="noreferrer">Abrir tábua oficial <ExternalLink size={13} /></a>
       </footer>
     </aside>

@@ -14,7 +14,9 @@ test("emite mudanças reais, pareia persistência e exclui conteúdo dos formul�
   expect(events.filter((e) => e.event_name === "overlay_changed")).toHaveLength(0);
   await page.getByTestId("v2-indicator-sanitation").click();
   await page.getByTestId("v2-indicator-sanitation").click();
+  await page.getByRole("button", { name: "Configurar visibilidade do mapa" }).click();
   await page.getByTestId("v2-view-neighborhood").click();
+  await page.getByRole("button", { name: "Fechar opções de visibilidade" }).click();
   await page.getByTestId("v2-ranking-search").fill("Boa Viagem");
   await page.getByTestId("v2-actions-trigger").click();
   const panel = page.getByTestId("v2-territorial-actions-panel");

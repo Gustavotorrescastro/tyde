@@ -132,7 +132,7 @@ export function NeighborhoodCommand({ items, selectedCode, onSelect, scope = "ne
                 onMouseEnter={() => setHighlighted(index)}
                 onClick={() => { onSelect(item.code); closeCommand(); }}
               >
-                <span><strong>{item.name}</strong><small>{scope === "neighborhood" ? `RPA ${item.rpa ?? "—"} · ` : ""}prioridade #{item.priorityPosition ?? "—"}</small></span>
+                <span><strong>{item.name}</strong><small>{scope === "neighborhood" ? `RPA ${item.rpa ?? "—"}, ` : ""}prioridade #{item.priorityPosition ?? "—"}</small></span>
                 <em>{item.priorityScore ?? "—"}</em>
                 <CornerDownLeft size={14} />
               </button>
