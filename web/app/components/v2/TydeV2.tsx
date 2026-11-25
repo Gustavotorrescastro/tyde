@@ -209,7 +209,7 @@ export function TydeV2({
   const [queueOpen, setQueueOpen] = useState(true);
   const [legendOpen, setLegendOpen] = useState(false);
   const [dashboardHeight, setDashboardHeight] = useState<number>();
-  const dashboardDrag = useRef<{ pointer: number; y: number; height: number } | null>(null);
+  const dashboardDrag = useRef<{ pointer: number; y: number; height: number; min: number; max: number } | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const queueTriggerRef = useRef<HTMLButtonElement>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -456,12 +456,13 @@ export function TydeV2({
     setIndicator(next);
   }
 
-  function resizeDashboard(height: number) {
-    const desktopLimit = window.innerHeight - 396;
-    const limit = window.matchMedia("(min-width: 981px)").matches
-      ? Math.max(112, Math.min(480, desktopLimit))
-      : 480;
-    setDashboardHeight(Math.min(limit, Math.max(112, height)));
+  function dashboardLimits(panel: HTMLElement) {
+    const style = window.getComputedStyle(panel);
+    return { min: parseFloat(style.minHeight), max: parseFloat(style.maxHeight) };
+  }
+
+  function resizeDashboard(height: number, { min, max }: { min: number; max: number }) {
+    setDashboardHeight(Math.min(max, Math.max(min, height)));
   }
 
   function toggleProgress(history: boolean) {
@@ -723,7 +724,7 @@ export function TydeV2({
           <HelpButton helpTitle="Fontes e limitações" explanation="Confira a origem, a data de referência e as limitações dos indicadores. Teste as conexões e baixe a base territorial consolidada." type="button" className="v2-rail-source" onClick={() => { openSources(); setProgressOpen(false); setGoalsOpen(false); setCommunicationOpen(false); setMonitorOpen(false); setTideOpen(false); }} aria-label="Abrir conexões, fontes e limitações"><Database size={18} /><span>Fontes</span></HelpButton>
         </nav>
 
-        <section className="v2-decision-dock" style={{ height: dashboardHeight }} aria-label={`Por que priorizar ${selected.name}`} aria-live="polite">
+        <section className={`v2-decision-dock${dashboardHeight === undefined ? "" : " is-resized"}`} style={{ height: dashboardHeight }} aria-label={`Por que priorizar ${selected.name}`} aria-live="polite">
           <header className="v2-dashboard-heading"><h3>Painel de prioridades</h3>
             <div className="v2-priority-toolbar" aria-label="Controles de prioridade territorial">
               <label className="v2-priority-strategy">
@@ -763,18 +764,19 @@ export function TydeV2({
               const panel = event.currentTarget.parentElement;
               if (!panel) return;
               event.currentTarget.setPointerCapture(event.pointerId);
-              dashboardDrag.current = { pointer: event.pointerId, y: event.clientY, height: panel.offsetHeight };
+              dashboardDrag.current = { pointer: event.pointerId, y: event.clientY, height: panel.offsetHeight, ...dashboardLimits(panel) };
             }}
             onPointerMove={(event) => {
               const drag = dashboardDrag.current;
-              if (drag?.pointer === event.pointerId) resizeDashboard(drag.height + event.clientY - drag.y);
+              if (drag?.pointer === event.pointerId) resizeDashboard(drag.height + event.clientY - drag.y, drag);
             }}
             onLostPointerCapture={() => { dashboardDrag.current = null; }}
             onKeyDown={(event) => {
               if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
               event.preventDefault();
-              const height = event.currentTarget.parentElement?.offsetHeight ?? 112;
-              resizeDashboard(height + (event.key === "ArrowDown" ? 24 : -24));
+              const panel = event.currentTarget.parentElement;
+              if (!panel) return;
+              resizeDashboard(panel.offsetHeight + (event.key === "ArrowDown" ? 24 : -24), dashboardLimits(panel));
             }}
           />
         </section>

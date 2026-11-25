@@ -191,7 +191,6 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
   useEffect(() => {
     let disposed = false;
     let resizeObserver: ResizeObserver | null = null;
-    let resizeFrame: number | null = null;
     let loadTimeout: number | null = null;
 
     const fail = (message: string) => {
@@ -219,6 +218,7 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
           maxZoom: 18,
           maxBounds: regionalMaxBounds,
           renderWorldCopies: false,
+          trackResize: false,
           attributionControl: { compact: true },
           dragRotate: false,
           pitchWithRotate: false,
@@ -241,15 +241,19 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
       });
 
       if (typeof ResizeObserver !== "undefined") {
-        const scheduleResize = () => {
-          if (resizeFrame !== null) return;
-          resizeFrame = window.requestAnimationFrame(() => {
-            resizeFrame = null;
-            if (!disposed) map.resize();
-          });
-        };
-        resizeObserver = new ResizeObserver(scheduleResize);
-        resizeObserver.observe(containerRef.current);
+        const container = containerRef.current;
+        let width = container.clientWidth;
+        let height = container.clientHeight;
+        resizeObserver = new ResizeObserver(() => {
+          const nextWidth = container.clientWidth;
+          const nextHeight = container.clientHeight;
+          if (disposed || !nextWidth || !nextHeight || (width === nextWidth && height === nextHeight)) return;
+          width = nextWidth;
+          height = nextHeight;
+          // Resizing clears the drawing buffer; repaint before the browser composites it.
+          map.resize().redraw();
+        });
+        resizeObserver.observe(container);
       }
 
       map.once("style.load", () => {
@@ -336,7 +340,6 @@ export default function InteractiveMap({ collection, selectedCode, theme, onSele
       disposed = true;
       if (loadTimeout !== null) window.clearTimeout(loadTimeout);
       resizeObserver?.disconnect();
-      if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame);
       popupRef.current?.remove();
       mapRef.current?.remove();
       popupRef.current = null;

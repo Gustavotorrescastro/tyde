@@ -386,7 +386,8 @@
 .v2-queue-note { margin: 0; line-height: 1.45; }
 .v2-queue-note svg { color: var(--v2-watch); flex-shrink: 0; }
 
-.v2-decision-dock { min-width: 0; min-height: 112px; grid-column: 2; grid-row: 1; padding: 14px 16px 16px; position: relative; display: flex; flex-direction: column; box-sizing: border-box; border-bottom: 1px solid var(--v2-line-strong); background: var(--v2-surface); }
+.v2-decision-dock { min-width: 0; min-height: 84px; max-height: 480px; grid-column: 2; grid-row: 1; padding: 14px 16px 16px; position: relative; display: flex; flex-direction: column; box-sizing: border-box; border-bottom: 1px solid var(--v2-line-strong); background: var(--v2-surface); }
+.v2-decision-dock.is-resized { container: priority-dock / size; }
 .v2-dashboard-heading { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .v2-dashboard-heading h3 { margin: 0; font-size: 20px; }
 .v2-dashboard-resize { position: absolute; z-index: 1; inset: auto 0 -6px; height: 18px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; user-select: none; }
@@ -760,6 +761,8 @@
   .v2-city-title { display: none; }
   .v2-situation-room { height: auto; min-height: 0; grid-template-columns: 104px minmax(0, 1fr); grid-template-rows: auto 560px; }
   .v2-dock-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v2-metric-item { flex-wrap: nowrap; }
+  .v2-decision-dock { min-height: 128px; }
 }
 
 @media (max-width: 720px) {
@@ -786,11 +789,15 @@
   .v2-priority-drawer { width: calc(100% - 20px); }
   .v2-decision-dock { order: 2; padding: 12px 12px 16px; }
   .v2-dashboard-cards { grid-template-columns: 1fr; }
-  .v2-dashboard-heading { gap: 10px; }
-  .v2-selected-badge { display: none; }
-  .v2-priority-toolbar { margin-left: auto; }
-  .v2-dock-metrics { gap: 8px; }
-  .v2-metric-item { min-height: 75px; align-items: center; }
+  .v2-dashboard-heading { gap: 8px; margin-bottom: 8px; }
+  .v2-priority-toolbar { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .v2-priority-strategy { min-width: 0; display: grid; gap: 3px; }
+  .v2-priority-strategy select { min-width: 0; }
+  .v2-dashboard-cards, .v2-dock-metrics { gap: 6px; }
+  .v2-territory-identity, .v2-metric-item { padding: 6px 8px; }
+  .v2-metric-item { min-height: 60px; align-items: center; flex-wrap: nowrap; gap: 6px; }
+  .v2-metric-copy strong { margin-top: 2px; font-size: 20px; }
+  .v2-metric-icon { width: 24px; height: 24px; }
   .v2-tutorial-trigger span { display: none; }
   .v2-tutorial-trigger { width: 36px; min-height: 40px; padding: 0; justify-content: center; }
   .v2-mode-rail button { flex-shrink: 0; }
@@ -817,8 +824,41 @@
   .v2-provenance-layer { inset: 0; }
 }
 
+@container priority-dock (max-height: 180px) {
+  .v2-dashboard-heading { margin-bottom: 8px; }
+  .v2-dashboard-cards, .v2-dock-metrics { gap: 6px; }
+  .v2-territory-identity, .v2-metric-item { padding: 7px 9px; gap: 6px; }
+  .v2-territory-identity h2, .v2-territory-identity p { min-height: 0; margin-block: 2px; }
+  .v2-metric-item { flex-wrap: nowrap; }
+  .v2-score, .v2-metric-copy strong { font-size: 20px; }
+  .v2-metric-copy strong { margin-top: 2px; }
+  .v2-metric-icon { width: 24px; height: 24px; }
+}
+
+@container priority-dock (max-height: 120px) {
+  .v2-dashboard-heading { margin-bottom: 0; }
+  .v2-dashboard-cards { display: none; }
+}
+
 @media (min-width: 981px) {
-  .v2-decision-dock { max-height: max(112px, calc(max(680px, 100vh) - 396px)); }
+  @container priority-dock (min-height: 240px) {
+    .v2-dashboard-cards { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(86px, 1fr); }
+  }
+}
+
+@media (max-width: 720px) {
+  @container priority-dock (max-height: 370px) {
+    .v2-territory-identity h2, .v2-territory-identity p { margin-block: 2px; }
+  }
+  @container priority-dock (min-height: 405px) {
+    .v2-dashboard-cards, .v2-dock-metrics { gap: 10px; }
+    .v2-territory-identity, .v2-metric-item { padding: 12px; }
+    .v2-metric-icon { width: 32px; height: 32px; }
+  }
+}
+
+@media (min-width: 981px) {
+  .v2-decision-dock { max-height: min(480px, calc(max(680px, 100vh) - 396px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
