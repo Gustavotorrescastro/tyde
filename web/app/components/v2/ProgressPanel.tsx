@@ -3,12 +3,14 @@
 import { Activity, Archive, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarRange, Database, Droplets, X } from "lucide-react";
 import type { NeighborhoodContext } from "../../../lib/neighborhood-context";
 import type { PriorityRankingEntry } from "../../../lib/priority-ranking";
+import { SanitationProgress } from "./SanitationProgress";
 
 type ProgressPanelProps = {
   selected: NeighborhoodContext;
   priority: PriorityRankingEntry | undefined;
   generatedAt: string;
   storedCycles: number;
+  neighborhoodCodes: string[];
   historyOnly?: boolean;
   onClose: () => void;
 };
@@ -27,7 +29,7 @@ function formatChange(value: number) {
   return value > 0 ? `+${formatNumber(value)}` : formatNumber(value);
 }
 
-export function ProgressPanel({ selected, priority, generatedAt, storedCycles, historyOnly = false, onClose }: ProgressPanelProps) {
+export function ProgressPanel({ selected, priority, generatedAt, storedCycles, neighborhoodCodes, historyOnly = false, onClose }: ProgressPanelProps) {
   const yearly = Object.entries(selected.epidemiology.byYear)
     .sort(([left], [right]) => Number(left) - Number(right))
     .map(([year, values]) => {
@@ -100,6 +102,7 @@ export function ProgressPanel({ selected, priority, generatedAt, storedCycles, h
           </div>
           <p id="v2-year-comparison-note">O número menor indica a diferença em relação ao ano anterior. O traço indica dado indisponível. Totais parciais ficam fora da comparação.</p>
         </section>
+        <SanitationProgress neighborhoodCodes={neighborhoodCodes} />
         <section className="v2-progress-baselines">
         <div className="v2-baseline-row">
           <span className="v2-baseline-icon is-sanitation"><Droplets size={16} /></span>

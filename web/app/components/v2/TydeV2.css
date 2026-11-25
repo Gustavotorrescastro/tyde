@@ -516,6 +516,23 @@
 .v2-year-table td:last-child { background: var(--v2-accent-soft); }
 .v2-year-table small { display: block; margin-top: 2px; color: var(--v2-muted); font-size: 11px; }
 .v2-progress-comparison p { margin: 9px 0 0; color: var(--v2-muted); font-size: 12px; line-height: 1.4; }
+.v2-sanitation-progress { padding: 14px 15px 0; border-bottom: 1px solid var(--v2-line); }
+.v2-sanitation-progress h3 { margin: 0; font-size: 15px; }
+.v2-sanitation-section { padding: 12px 0; }
+.v2-sanitation-section + .v2-sanitation-section { border-top: 1px solid var(--v2-line); }
+.v2-sanitation-section h4, .v2-sanitation-section summary { margin: 0; color: var(--v2-ink); font-size: 13px; font-weight: 750; }
+.v2-sanitation-section summary { cursor: pointer; }
+.v2-sanitation-section p { margin: 6px 0 9px; color: var(--v2-muted); font-size: 12px; line-height: 1.4; }
+.v2-sanitation-section .v2-year-table { min-width: 300px; }
+.v2-sanitation-section .v2-year-table th, .v2-sanitation-section .v2-year-table td { padding: 6px; }
+.v2-sanitation-heading { margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.v2-sanitation-heading label { display: grid; gap: 3px; color: var(--v2-muted); font-size: 11px; }
+.v2-sanitation-heading select { min-height: 34px; padding: 0 7px; border: 1px solid var(--v2-line); border-radius: 5px; color: var(--v2-ink); background: var(--v2-surface); font-size: 12px; }
+.v2-sanitation-source-links { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.v2-sanitation-source-links a { color: var(--v2-accent); font-size: 12px; }
+.v2-route-frequencies { margin: 0; color: var(--v2-muted); font-size: 12px; }
+.v2-route-frequencies > div { padding: 5px 0; display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--v2-line); }
+.v2-route-frequencies dd { margin: 0; color: var(--v2-ink); font-weight: 700; }
 .v2-progress-baselines { min-height: 0; overflow-y: auto; }
 .v2-baseline-row { min-height: 68px; padding: 9px 14px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; border-bottom: 1px solid var(--v2-line); }
 .v2-baseline-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; color: var(--v2-accent); background: var(--v2-accent-soft); }

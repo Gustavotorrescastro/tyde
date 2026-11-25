@@ -1,0 +1,18 @@
+{
+  "municipalityCode": 2611606,
+  "indicators": [
+    { "code": "IAG0001", "label": "Rede de água", "values": [82.01, 78.93] },
+    { "code": "IES0001", "label": "Rede coletora de esgoto", "values": [41.59, 40.28] },
+    { "code": "IRS0001", "label": "Coleta de resíduos domiciliares", "values": [98.39, 100] }
+  ],
+  "editions": [
+    {
+      "year": 2023,
+      "url": "https://www.gov.br/cidades/pt-br/acesso-a-informacao/acoes-e-programas/saneamento/sinisa/resultados-sinisa"
+    },
+    {
+      "year": 2024,
+      "url": "https://www.gov.br/cidades/pt-br/acesso-a-informacao/acoes-e-programas/saneamento/sinisa/resultados-sinisa/resultados-sinisa-2025"
+    }
+  ]
+}
