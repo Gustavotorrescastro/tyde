@@ -2,6 +2,12 @@
   "schemaVersion": "1.0.0",
   "snapshots": [
     {
+      "generatedAt": "2026-11-27T18:12:27.047Z",
+      "methodologyVersion": "1.1.0",
+      "neighborhoodCount": 94,
+      "file": "neighborhood-context-2026-11-27T18-12-27-047Z.json"
+    },
+    {
       "generatedAt": "2026-11-24T19:32:36.194Z",
       "methodologyVersion": "1.1.0",
       "neighborhoodCount": 94,
