@@ -2,6 +2,12 @@
   "schemaVersion": "1.0.0",
   "snapshots": [
     {
+      "generatedAt": "2026-12-09T23:28:16.269Z",
+      "methodologyVersion": "1.1.0",
+      "neighborhoodCount": 94,
+      "file": "neighborhood-context-2026-12-09T23-28-16-269Z.json"
+    },
+    {
       "generatedAt": "2026-12-08T20:27:08.054Z",
       "methodologyVersion": "1.1.0",
       "neighborhoodCount": 94,
@@ -174,12 +180,6 @@
       "methodologyVersion": "1.1.0",
       "neighborhoodCount": 94,
       "file": "neighborhood-context-2026-11-07T14-55-24-074Z.json"
-    },
-    {
-      "generatedAt": "2026-11-06T15:56:44.766Z",
-      "methodologyVersion": "1.1.0",
-      "neighborhoodCount": 94,
-      "file": "neighborhood-context-2026-11-06T15-56-44-766Z.json"
     }
   ]
 }
